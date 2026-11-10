@@ -418,11 +418,92 @@ static void testNewFeatures (VocalystProcessor& p)
     CHECK (snap.valid && snap.outDb[(size_t) std::lround (220.0 * MeterEngine::fftSize / sr)] > -30.f, "spectrum analyzer shows the 220 Hz tone");
 }
 
+static void testWetDryAndLatency (VocalystProcessor& p)
+{
+    std::cout << "100 % wet, Dry/Wet, latency\n";
+    const double sr = 44100.0; const int block = 512;
+    juce::AudioBuffer<float> buf (2, block);
+    juce::MidiBuffer midi;
+    double phase = 0.0;
+    auto setParam = [&p] (const char* id, float v) { auto* prm = p.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); };
+
+    // 1) a gate closed hard above the signal must silence the output: any dry leak would show up here
+    p.setChainOrder ({ ModuleId::Gate });
+    p.prepareToPlay (sr, block);
+    setParam (ids::mix, 100.f);
+    setParam ("gate_thresh", -6.f); setParam ("gate_range", -80.f); setParam ("gate_release", 5.f);
+    float inRms = 0.f, outRms = 0.f;
+    for (int b = 0; b < 200; ++b)
+    {
+        fillSine (buf, 220.0, sr, phase, 0.05f);   // -26 dBFS, well under the -6 dB threshold
+        const float ir = buf.getRMSLevel (0, 0, block);
+        p.processBlock (buf, midi);
+        if (b > 100) { inRms += ir * ir; outRms += buf.getRMSLevel (0, 0, block) * buf.getRMSLevel (0, 0, block); }
+    }
+    const float leakDb = 10.f * std::log10 (juce::jmax (1.0e-12f, outRms) / inRms);
+    CHECK (leakDb < -60.f, "100 % wet: closed gate leaves no dry signal (" + juce::String (leakDb, 1) + " dB)");
+
+    // 2) Dry/Wet at 0 % is the dry signal, 50 % is half way
+    setParam (ids::mix, 0.f);
+    for (int b = 0; b < 20; ++b) { fillSine (buf, 220.0, sr, phase, 0.05f); p.processBlock (buf, midi); }
+    float maxDiff = 0.f;
+    for (int b = 0; b < 20; ++b)
+    {
+        fillSine (buf, 220.0, sr, phase, 0.05f);
+        juce::AudioBuffer<float> copy; copy.makeCopyOf (buf);
+        p.processBlock (buf, midi);
+        for (int i = 0; i < block; ++i) maxDiff = juce::jmax (maxDiff, std::abs (buf.getReadPointer (1)[i] - copy.getReadPointer (1)[i]));
+    }
+    CHECK (maxDiff < 1.0e-4f, "Dry/Wet 0 %: output is the dry input (max diff " + juce::String (maxDiff, 6) + ")");
+    setParam (ids::mix, 50.f);
+    for (int b = 0; b < 20; ++b) { fillSine (buf, 220.0, sr, phase, 0.05f); p.processBlock (buf, midi); }
+    float halfIn = 0.f, halfOut = 0.f;
+    for (int b = 0; b < 20; ++b) { fillSine (buf, 220.0, sr, phase, 0.05f); halfIn += buf.getRMSLevel (0, 0, block); p.processBlock (buf, midi); halfOut += buf.getRMSLevel (0, 0, block); }
+    CHECK (std::abs (halfOut / halfIn - 0.5f) < 0.03f, "Dry/Wet 50 %: output is half dry (ratio " + juce::String (halfOut / halfIn, 3) + ")");
+    setParam (ids::mix, 100.f);
+    CHECK (std::abs (p.apvts.getParameter (ids::mix)->getDefaultValue() - 1.f) < 1.0e-6f, "Dry/Wet defaults to 100 % wet");
+
+    // 3) the reported latency must equal the delay Tune really adds, at every pitch
+    p.setChainOrder ({ ModuleId::Tune });
+    p.prepareToPlay (sr, block);
+    setParam ("tune_on", 1.f); setParam ("tune_amount", 0.f); setParam ("tune_vibrato", 100.f); setParam ("tune_transpose", 0.f);
+    bool latencyOk = true;
+    juce::String report;
+    for (double hz : { 82.4, 110.0, 130.8, 196.0, 261.6, 392.0, 523.3 })
+    {
+        p.prepareToPlay (sr, block);
+        std::vector<float> in, out;
+        for (int b = 0; b < 300; ++b)
+        {
+            // short tone bursts so the cross-correlation has a clear peak
+            fillSine (buf, hz, sr, phase, 0.4f);
+            for (int i = 0; i < block; ++i) { const int t = b * block + i; const float env = ((t / 4410) % 2) == 0 ? 1.f : 0.f; for (int ch = 0; ch < 2; ++ch) buf.getWritePointer (ch)[i] *= env; }
+            for (int i = 0; i < block; ++i) in.push_back (buf.getReadPointer (0)[i]);
+            p.processBlock (buf, midi);
+            for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]);
+        }
+        const int reported = (int) p.currentLatencySamples();
+        const int start = (int) sr * 2, len = (int) sr * 3;   // after the window has settled on the pitch
+        int bestLag = -1; double best = -1.0;
+        for (int lag = 0; lag < 4000; ++lag)
+        {
+            double c = 0.0;
+            for (int i = start; i < start + len; ++i) c += (double) out[(size_t) i] * in[(size_t) (i - lag)];
+            if (c > best) { best = c; bestLag = lag; }
+        }
+        report += juce::String ((int) hz) + "Hz:" + juce::String (bestLag) + "/" + juce::String (reported) + " ";
+        if (std::abs (bestLag - reported) > 2) latencyOk = false;
+    }
+    CHECK (latencyOk, "Tune: measured delay == reported latency at every pitch (" + report.trim() + ")");
+    setParam ("tune_amount", 100.f);
+}
+
 static void testState()
 {
     std::cout << "State\n";
     VocalystProcessor a;
-    CHECK (a.getCurrentPresetName() == "Init - Clean Chain", "new instance starts on Init - Clean Chain");
+    CHECK (a.getCurrentPresetName() == "Pop - Radio Ready", "new instance starts on Pop - Radio Ready (full chain, 100 % wet)");
+    CHECK (a.isInChain (ModuleId::Tune) && a.isInChain (ModuleId::Compressor) && a.isInChain (ModuleId::Reverb), "fresh instance has tune, compression and space in the chain");
     a.loadFactoryPreset (5);
     a.setChainOrder ({ ModuleId::Reverb, ModuleId::Gate, ModuleId::Tune });
     a.setKey (6, scales::Minor);
@@ -454,6 +535,7 @@ int main()
         testTune (p);
         testAnalyzer (p);
         testNewFeatures (p);
+        testWetDryAndLatency (p);
     }
     testPitchDetector();
     testKeyDetector();

@@ -62,7 +62,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VocalystProcessor::createLay
 
     params.push_back (makeFloat (ids::inGain,  "Input",  -24.f, 24.f, 0.f,   1.f, "dB", 0));
     params.push_back (makeFloat (ids::outGain, "Output", -24.f, 24.f, 0.f,   1.f, "dB", 0));
-    params.push_back (makeFloat (ids::mix,     "Mix",    0.f,   100.f, 100.f, 1.f, "%", 0));
+    params.push_back (makeFloat (ids::mix,     "Dry/Wet", 0.f,  100.f, 100.f, 1.f, "%", 0));
     params.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ids::key, 1 },   "Key",   scales::keyNames(),   0));
     params.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ids::scale, 1 }, "Scale", scales::scaleNames(), scales::Chromatic));
     params.push_back (makeFloat (ids::macroTune,  "Tune",  0.f,    100.f, 50.f, 1.f, "%", 0));
@@ -113,7 +113,8 @@ VocalystProcessor::VocalystProcessor()
     uiState.setProperty ("autoKeyLink", false, nullptr);
     apvts.state.addChild (uiState, -1, nullptr);
 
-    const int init = juce::jmax (0, presets::indexOf ("Init - Clean Chain"));
+    // a fresh insert starts on a full, obviously processed chain (the Init presets are one click away)
+    const int init = juce::jmax (0, presets::indexOf ("Pop - Radio Ready"));
     if (! presets::factory().empty())
         loadFactoryPreset (init);
     else

@@ -32,13 +32,15 @@ void PitchShifter::setPeriodHint (float periodSamples)
         targetWindow = nominalWindow;
         return;
     }
-    // even number of periods so the two taps (W/2 apart) are in phase
-    int n = (int) std::lround (nominalWindow / periodSamples);
+    // even number of periods so the two taps (W/2 apart) are in phase; never longer than the
+    // nominal window, so the constant-latency tap offset below stays non-negative
+    int n = (int) std::floor (nominalWindow / periodSamples);
+    if (n & 1) --n;
     if (n < 2) n = 2;
-    if (n & 1) ++n;
     float w = (float) n * periodSamples;
-    const float minW = (float) (0.012 * sr), maxW = (float) (0.10 * sr);
-    targetWindow = juce::jlimit (minW, maxW, w);
+    const float minW = (float) (0.012 * sr);
+    if (w > nominalWindow) w = nominalWindow;   // period too long to fit two of them: run unsynced
+    targetWindow = juce::jmax (minW, w);
 }
 
 void PitchShifter::processFrame (const float* in, float* out, int numChannels)
@@ -69,8 +71,9 @@ void PitchShifter::processFrame (const float* in, float* out, int numChannels)
     float phase2 = phase + 0.5f;
     if (phase2 >= 1.f) phase2 -= 1.f;
 
-    const float d1 = 1.f + phase  * window;
-    const float d2 = 1.f + phase2 * window;
+    const float base = 1.f + juce::jmax (0.f, nominalWindow - window) * 0.5f;   // keeps the parked delay at W0/2 + 1
+    const float d1 = base + phase  * window;
+    const float d2 = base + phase2 * window;
     const float s1 = std::sin (kPi * phase);
     const float g1 = s1 * s1;
     const float g2 = 1.f - g1;

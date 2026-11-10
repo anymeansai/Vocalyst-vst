@@ -7,6 +7,9 @@ namespace vocalyst::dsp
 // Time-domain pitch shifter built from two crossfaded delay taps (Doppler style).
 // When a period hint is supplied, the window snaps to a whole number of periods so
 // both taps stay phase-aligned, which keeps small corrections nearly artifact-free.
+// The taps are offset so the delay at unity ratio is always nominalWindow / 2 + 1,
+// whatever the current (period-synchronous) window: the latency we report is exact and
+// constant, and a window change never produces a pitch glide while the phase is parked.
 class PitchShifter
 {
 public:
@@ -20,7 +23,7 @@ public:
     // process one frame (all channels), in -> out may alias
     void processFrame (const float* in, float* out, int numChannels);
 
-    int   latencySamples() const          { return (int) (nominalWindow * 0.5f); }
+    int   latencySamples() const          { return (int) (nominalWindow * 0.5f) + 1; }
     float currentRatio() const            { return ratio; }
 
 private:

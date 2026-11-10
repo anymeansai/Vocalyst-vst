@@ -42,7 +42,7 @@ void LevelMeter::paint (juce::Graphics& g)
 FooterBar::FooterBar (VocalystProcessor& p)
     : processor (p),
       inKnob ("Input", p.apvts.getParameter (ids::inGain)),
-      mixKnob ("Mix", p.apvts.getParameter (ids::mix)),
+      mixKnob ("Dry/Wet", p.apvts.getParameter (ids::mix)),
       outKnob ("Output", p.apvts.getParameter (ids::outGain))
 {
     addAndMakeVisible (inKnob); addAndMakeVisible (mixKnob); addAndMakeVisible (outKnob);
@@ -53,6 +53,9 @@ FooterBar::FooterBar (VocalystProcessor& p)
     hint.setText ("Raw to finished vocal in seconds. Pick a preset, set the key, press Analyze.", juce::dontSendNotification);
     addAndMakeVisible (hint);
     for (auto* b : { &bypassBtn, &matchBtn }) { b->setClickingTogglesState (true); addAndMakeVisible (b); }
+    mixKnob.slider.setTooltip ("Dry/Wet: 100 % = the whole vocal goes through the chain (normal insert). Lower it only for parallel blends.");
+    inKnob.slider.setTooltip ("Input trim before the chain");
+    outKnob.slider.setTooltip ("Output trim after the chain");
     bypassBtn.setTooltip ("Hear the dry vocal (time-aligned with the processed signal)");
     matchBtn.setTooltip ("Gain match: compare processed and dry at the same loudness");
     metersBtn.setTooltip ("Show the spectrum analyzer and stereo width meters");
