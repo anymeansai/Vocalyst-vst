@@ -37,9 +37,9 @@ MacroPanel::~MacroPanel() { processor.removeVocalystListener (this); }
 void MacroPanel::lookAndFeelChanged()
 {
     auto& t = theme();
-    heading.setFont (fontLabel (10.5f));
+    heading.setFont (fontLabel (12.f));
     heading.setColour (juce::Label::textColourId, t.dim);
-    sub.setFont (font (12.f));
+    sub.setFont (font (13.f));
     sub.setColour (juce::Label::textColourId, t.dim);
     repaint();
 }
@@ -50,7 +50,7 @@ void MacroPanel::paint (juce::Graphics& g)
     // the MIX page draws the card behind this panel
 
     // captions under knobs
-    g.setFont (font (11.f));
+    g.setFont (font (12.f));
     g.setColour (t.dim);
     for (size_t i = 0; i < knobs.size(); ++i)
     {

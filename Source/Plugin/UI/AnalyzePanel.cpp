@@ -72,7 +72,7 @@ void AnalyzePanel::paint (juce::Graphics& g)
         {
             drawLcdBox (g, cell.toFloat());
             g.setColour (juce::Colours::white.withAlpha (0.55f));
-            g.setFont (fontLabel (9.5f));
+            g.setFont (fontLabel (10.5f));
             g.drawText (c.k, cell.reduced (8, 6).removeFromTop (14), juce::Justification::centredLeft);
             g.setColour (lcdTextColour());
         }
@@ -83,7 +83,7 @@ void AnalyzePanel::paint (juce::Graphics& g)
             g.setColour (t.border);
             g.drawRoundedRectangle (cell.toFloat().reduced (0.5f), 8.f, 1.f);
             g.setColour (t.dim);
-            g.setFont (fontLabel (9.5f));
+            g.setFont (fontLabel (10.5f));
             g.drawText (c.k, cell.reduced (8, 6).removeFromTop (14), juce::Justification::centredLeft);
             g.setColour (t.text);
         }

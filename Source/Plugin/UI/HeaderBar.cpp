@@ -110,11 +110,11 @@ void HeaderBar::timerCallback() { refresh(); }
 void HeaderBar::refresh()
 {
     auto& t = theme();
-    presetName.setFont (font (15.f, true));
+    presetName.setFont (font (17.f, true));
     presetName.setColour (juce::Label::textColourId, t.text);
-    presetMeta.setFont (font (11.f));
+    presetMeta.setFont (font (12.5f));
     presetMeta.setColour (juce::Label::textColourId, t.dim);
-    keyLabel.setFont (fontLabel (10.5f));
+    keyLabel.setFont (fontLabel (11.f));
     keyLabel.setColour (juce::Label::textColourId, t.dim);
 
     presetName.setText (processor.getCurrentPresetName(), juce::dontSendNotification);

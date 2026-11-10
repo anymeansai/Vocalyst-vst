@@ -40,9 +40,10 @@ PresetBrowserPanel::~PresetBrowserPanel() { processor.removeVocalystListener (th
 void PresetBrowserPanel::lookAndFeelChanged()
 {
     auto& t = theme();
-    title.setFont (fontLabel (10.5f));
+    title.setFont (fontLabel (12.f));
+    title.getProperties().set ("section", true);
     title.setColour (juce::Label::textColourId, t.dim);
-    description.setFont (font (12.f));
+    description.setFont (font (13.f));
     description.setColour (juce::Label::textColourId, t.dim);
     genreBox.repaint(); presetBox.repaint();
     repaint();
@@ -204,7 +205,7 @@ void PresetBrowserPanel::PresetModel::paintListBoxItem (int row, juce::Graphics&
     g.setColour (selected ? t.onAccent.withAlpha (0.18f) : (t.metal ? juce::Colours::black.withAlpha (0.12f) : t.border));
     g.fillRoundedRectangle (chip.toFloat(), (float) chip.getHeight() * 0.5f);
     g.setColour (dim);
-    g.setFont (fontLabel (10.f));
+    g.setFont (fontLabel (10.5f));
     g.drawText (juce::String ((int) p.chain.size()) + " FX", chip, juce::Justification::centred);
 }
 

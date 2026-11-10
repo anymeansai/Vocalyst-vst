@@ -55,7 +55,7 @@ void MeterStrip::paint (juce::Graphics& g)
     drawSectionLabel (g, "Spectrum  -  input (grey) vs output", head.removeFromLeft (360));
     const juce::String loud = "IN " + juce::String (processor.dryLoudnessDb(), 1) + " dB   OUT " + juce::String (processor.wetLoudnessDb(), 1) + " dB"
                             + (processor.isMatchOn() ? "   MATCH " + juce::String (processor.matchGainDbNow(), 1) + " dB" : "");
-    drawText (g, loud, head, juce::Justification::centredRight, t.dim, fontLabel (10.5f));
+    drawText (g, loud, head, juce::Justification::centredRight, t.dim, fontLabel (11.f));
     r.removeFromTop (4);
 
     auto imager = r.removeFromRight (juce::jmax (260, r.getWidth() * 36 / 100));

@@ -473,7 +473,7 @@ static void testWetDryAndLatency (VocalystProcessor& p)
     {
         p.prepareToPlay (sr, block);
         std::vector<float> in, out;
-        for (int b = 0; b < 300; ++b)
+        for (int b = 0; b < 520; ++b)   // 6 s: the correlation window below reads 2 s .. 5 s
         {
             // short tone bursts so the cross-correlation has a clear peak
             fillSine (buf, hz, sr, phase, 0.4f);
@@ -484,6 +484,7 @@ static void testWetDryAndLatency (VocalystProcessor& p)
         }
         const int reported = (int) p.currentLatencySamples();
         const int start = (int) sr * 2, len = (int) sr * 3;   // after the window has settled on the pitch
+        jassert (start + len <= (int) out.size());
         int bestLag = -1; double best = -1.0;
         for (int lag = 0; lag < 4000; ++lag)
         {
@@ -502,7 +503,7 @@ static void testWetDryAndLatency (VocalystProcessor& p)
         p.prepareToPlay (sr, block);
         std::vector<float> in, out;
         juce::Random noise (42);   // noise has no self-correlation across lags, so lag 0 and the latency lag are distinct
-        for (int b = 0; b < 300; ++b)
+        for (int b = 0; b < 520; ++b)
         {
             for (int i = 0; i < block; ++i) { const float v = 0.3f * (noise.nextFloat() * 2.f - 1.f); for (int ch = 0; ch < 2; ++ch) buf.getWritePointer (ch)[i] = v; }
             for (int i = 0; i < block; ++i) in.push_back (buf.getReadPointer (0)[i]);
@@ -510,6 +511,7 @@ static void testWetDryAndLatency (VocalystProcessor& p)
             for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]);
         }
         const int start = (int) sr * 2, len = (int) sr * 3;
+        jassert (start + len <= (int) out.size());
         auto corrAt = [&] (int lag) { double c = 0.0; for (int i = start; i < start + len; ++i) c += (double) out[(size_t) i] * in[(size_t) (i - lag)]; return c; };
         double inPow = 0.0; for (int i = start; i < start + len; ++i) inPow += (double) in[(size_t) i] * in[(size_t) i];
         const double atLatency = corrAt ((int) p.currentLatencySamples()) / inPow, atZero = corrAt (0) / inPow;

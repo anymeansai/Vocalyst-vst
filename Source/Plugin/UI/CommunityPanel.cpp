@@ -27,9 +27,10 @@ CommunityPanel::CommunityPanel (VocalystProcessor& p) : processor (p)
 void CommunityPanel::lookAndFeelChanged()
 {
     auto& t = theme();
-    heading.setFont (fontLabel (10.5f));
+    heading.setFont (fontLabel (12.f));
+    heading.getProperties().set ("section", true);
     heading.setColour (juce::Label::textColourId, t.dim);
-    info.setFont (font (12.f));
+    info.setFont (font (13.f));
     info.setColour (juce::Label::textColourId, t.dim);
     list.repaint();
     repaint();

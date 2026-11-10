@@ -28,13 +28,13 @@ ModulePanel::ModulePanel (VocalystProcessor& p) : processor (p)
 void ModulePanel::lookAndFeelChanged()
 {
     auto& t = theme();
-    title.setFont (font (18.f, true));
+    title.setFont (font (21.f, true));
     title.setColour (juce::Label::textColourId, t.text);
-    description.setFont (font (12.f));
+    description.setFont (font (13.5f));
     description.setColour (juce::Label::textColourId, t.dim);
-    category.setFont (fontLabel (10.5f));
+    category.setFont (fontLabel (12.f));
     category.setColour (juce::Label::textColourId, current != ModuleId::Count ? categoryAccent (moduleSpec (current).category) : t.dim);
-    for (auto& l : comboLabels) { l->setFont (font (12.f, true)); l->setColour (juce::Label::textColourId, t.dim); }
+    for (auto& l : comboLabels) { l->setFont (fontMedium (13.f)); l->setColour (juce::Label::textColourId, t.dim); }
     repaint();
 }
 
@@ -73,7 +73,7 @@ void ModulePanel::setModule (ModuleId id)
             if (param != nullptr) comboAtts.push_back (std::make_unique<juce::ComboBoxParameterAttachment> (*param, *box));
             auto lbl = std::make_unique<juce::Label>();
             lbl->setText (ps.name, juce::dontSendNotification);
-            lbl->setFont (font (12.f, true));
+            lbl->setFont (fontMedium (13.f));
             lbl->setJustificationType (juce::Justification::centred);
             lbl->setColour (juce::Label::textColourId, theme().dim);
             addAndMakeVisible (*lbl);

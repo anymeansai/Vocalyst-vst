@@ -67,7 +67,7 @@ inline juce::Font font (float height, bool bold = false)
 inline juce::Font fontMedium (float height) { return juce::Font (juce::FontOptions (fonts::medium()).withHeight (height)); }
 inline juce::Font fontBold (float height)   { return juce::Font (juce::FontOptions (fonts::bold()).withHeight (height)); }
 // Small uppercase label style used for section headings
-inline juce::Font fontLabel (float height)  { return fontMedium (height).withExtraKerningFactor (0.08f); }
+inline juce::Font fontLabel (float height)  { return fontMedium (height).withExtraKerningFactor (0.10f); }
 
 //==============================================================================
 // Shared drawing helpers used by every page
@@ -98,8 +98,8 @@ public:
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
-    juce::Font getComboBoxFont (juce::ComboBox&) override { return font (13.f); }
-    juce::Font getTextButtonFont (juce::TextButton& b, int) override { return font (b.getProperties()["segment"] ? 11.5f : 12.f, true); }
+    juce::Font getComboBoxFont (juce::ComboBox&) override { return font (14.f); }
+    juce::Font getTextButtonFont (juce::TextButton& b, int) override { return font (12.5f, true).withExtraKerningFactor (b.getProperties()["segment"] ? 0.08f : 0.05f); }
     juce::Font getPopupMenuFont() override { return font (14.f); }
     juce::Font getLabelFont (juce::Label& l) override { return l.getFont(); }
     void drawLabel (juce::Graphics&, juce::Label&) override;

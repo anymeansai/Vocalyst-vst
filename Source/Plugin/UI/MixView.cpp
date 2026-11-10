@@ -23,7 +23,8 @@ MixView::MixView (VocalystProcessor& p) : processor (p), chain (p), modulePanel 
 
 void MixView::lookAndFeelChanged()
 {
-    modeLabel.setFont (fontLabel (10.5f));
+    modeLabel.setFont (fontLabel (12.f));
+    modeLabel.getProperties().set ("section", true);
     modeLabel.setColour (juce::Label::textColourId, theme().dim);
     repaint();
 }

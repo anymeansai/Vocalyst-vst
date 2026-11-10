@@ -29,40 +29,55 @@ public:
     {
         auto& t = theme();
         auto& spec = moduleSpec (id);
-        auto r = getLocalBounds().toFloat().reduced (1.f);
+        auto r = getLocalBounds().toFloat().reduced (2.f);
         const auto cat = categoryAccent (spec.category);
         const bool on = power.getToggleState();
         const float rad = t.tileRadius;
+        juce::Path shape; shape.addRoundedRectangle (r, rad);
         if (t.metal)
         {
-            // raised plate with a lit top edge
+            juce::DropShadow (juce::Colours::black.withAlpha (0.30f), 6, { 0, 3 }).drawForPath (g, shape);
             g.setGradientFill (juce::ColourGradient (sel ? juce::Colour (0xfff2f3f5) : juce::Colour (0xffe6e8eb), 0.f, r.getY(),
                                                      sel ? juce::Colour (0xffd6d9dd) : juce::Colour (0xffc9cdd2), 0.f, r.getBottom(), false));
-            g.fillRoundedRectangle (r, rad);
-            g.setColour (juce::Colours::white.withAlpha (0.8f));
-            g.drawHorizontalLine ((int) r.getY() + 1, r.getX() + rad, r.getRight() - rad);
-            g.setColour (sel ? juce::Colour (0xff1b1e22) : (dragged ? t.accent2 : juce::Colours::black.withAlpha (0.45f)));
-            g.drawRoundedRectangle (r, rad, sel || dragged ? 1.5f : 1.f);
+            g.fillPath (shape);
+            {
+                juce::Graphics::ScopedSaveState ss (g);
+                g.reduceClipRegion (shape);
+                g.setColour (juce::Colours::white.withAlpha (0.8f));  g.fillRect (r.getX() + rad, r.getY() + 1.f, r.getWidth() - 2.f * rad, 1.f);
+                g.setColour (juce::Colours::black.withAlpha (0.2f));  g.fillRect (r.getX() + rad, r.getBottom() - 2.5f, r.getWidth() - 2.f * rad, 1.f);
+            }
+            g.setColour (juce::Colours::black.withAlpha (0.4f));
+            g.strokePath (shape, juce::PathStrokeType (1.f));
         }
         else
         {
-            g.setColour (sel ? t.surface2 : t.tile);
-            g.fillRoundedRectangle (r, rad);
-            g.setColour (sel ? t.accent : (dragged ? t.accent2 : t.border));
-            g.drawRoundedRectangle (r, rad, sel || dragged ? 1.5f : 1.f);
+            if (t.light) juce::DropShadow (juce::Colour (0x16121214), 8, { 0, 3 }).drawForPath (g, shape);
+            else         juce::DropShadow (juce::Colours::black.withAlpha (0.45f), 10, { 0, 4 }).drawForPath (g, shape);
+            if (sel && ! t.light) juce::DropShadow (juce::Colour (0x597d7dff), 12, { 0, 0 }).drawForPath (g, shape);
+            g.setColour (sel ? t.accentSoft : t.tile);
+            g.fillPath (shape);
+            if (! sel) { g.setColour (dragged ? t.accent2 : t.border); g.strokePath (shape, juce::PathStrokeType (1.f)); }
         }
+        if (sel)
+        {
+            g.setColour (t.accent2.withAlpha (t.light ? 0.22f : 0.30f));
+            g.drawRoundedRectangle (r.expanded (2.f), rad + 2.f, 3.f);
+            g.setColour (t.accent2);
+            g.drawRoundedRectangle (r.reduced (0.5f), rad, 2.f);
+        }
+        else if (dragged && t.metal) { g.setColour (t.accent2); g.drawRoundedRectangle (r.reduced (0.5f), rad, 1.5f); }
         // category stripe
         g.setColour (on ? cat : cat.withAlpha (0.3f));
-        g.fillRoundedRectangle (r.getX() + 10.f, r.getBottom() - 8.f, r.getWidth() - 20.f, 3.f, 1.5f);
+        g.fillRoundedRectangle (r.getX() + 10.f, r.getBottom() - 9.f, r.getWidth() - 20.f, 3.f, 1.5f);
         // name (engraved on metal)
-        auto nameArea = getLocalBounds().reduced (8, 0).withTrimmedTop (26).withTrimmedBottom (14);
+        auto nameArea = getLocalBounds().reduced (8, 0).withTrimmedTop (26).withTrimmedBottom (15);
         const juce::String name (spec.name);
-        g.setFont (font (13.f, true));
-        if (t.metal) { g.setColour (juce::Colours::white.withAlpha (0.65f)); g.drawFittedText (name, nameArea.translated (0, 1), juce::Justification::centred, 2); }
+        g.setFont (font (14.5f, true));
+        if (t.metal) { g.setColour (juce::Colours::white.withAlpha (0.45f)); g.drawFittedText (name, nameArea.translated (0, 1), juce::Justification::centred, 2); }
         g.setColour (on ? t.text : t.dim);
         g.drawFittedText (name, nameArea, juce::Justification::centred, 2);
         // drag handle dots
-        g.setColour (t.dim.withAlpha (0.55f));
+        g.setColour (t.dim.withAlpha (0.5f));
         for (int i = 0; i < 3; ++i) g.fillEllipse ((float) getWidth() * 0.5f - 7.f + (float) i * 6.f, 10.f, 3.f, 3.f);
     }
 

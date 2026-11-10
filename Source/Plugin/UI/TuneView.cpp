@@ -208,13 +208,13 @@ TuneView::~TuneView() { processor.removeVocalystListener (this); }
 void TuneView::lookAndFeelChanged()
 {
     auto& t = theme();
-    title.setFont (fontLabel (10.5f));
+    title.setFont (fontLabel (12.f));
     title.setColour (juce::Label::textColourId, t.dim);
-    hint.setFont (font (12.f));
+    hint.setFont (font (13.f));
     hint.setColour (juce::Label::textColourId, t.dim);
     for (auto* l : { &keyLabel, &scaleLabel, &rangeLabel })
     {
-        l->setFont (fontLabel (10.5f));
+        l->setFont (fontLabel (12.f));
         l->setColour (juce::Label::textColourId, t.dim);
     }
     notInChain.setFont (font (12.5f, true));

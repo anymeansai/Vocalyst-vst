@@ -27,11 +27,11 @@ void LevelMeter::paint (juce::Graphics& g)
                 auto seg = juce::Rectangle<float> (bar.getX() + (float) i * segW + 1.f, bar.getY() + 2.f, segW - 2.f, bar.getHeight() - 4.f);
                 if (f < frac)
                 {
-                    g.setColour (c.withAlpha (0.35f)); g.fillRect (seg.expanded (1.f, 1.5f));
+                    g.setColour (c.withAlpha (0.25f)); g.fillRect (seg.expanded (1.f, 1.5f));
                     g.setGradientFill (juce::ColourGradient (c.brighter (0.6f), 0.f, seg.getY(), c, 0.f, seg.getBottom(), false));
                 }
                 else
-                    g.setColour (c.withAlpha (0.1f));
+                    g.setColour (c.withAlpha (0.14f));
                 g.fillRect (seg);
             }
             continue;
@@ -80,9 +80,9 @@ FooterBar::FooterBar (VocalystProcessor& p)
 void FooterBar::lookAndFeelChanged()
 {
     auto& t = theme();
-    latencyLabel.setFont (font (11.f)); latencyLabel.setColour (juce::Label::textColourId, t.dim);
-    hint.setFont (font (11.f)); hint.setColour (juce::Label::textColourId, t.dim);
-    matchLabel.setFont (font (10.f)); matchLabel.setColour (juce::Label::textColourId, t.dim);
+    latencyLabel.setFont (font (12.f)); latencyLabel.setColour (juce::Label::textColourId, t.dim);
+    hint.setFont (font (12.f)); hint.setColour (juce::Label::textColourId, t.dim);
+    matchLabel.setFont (font (11.f)); matchLabel.setColour (juce::Label::textColourId, t.dim);
     bypassBtn.setColour (juce::TextButton::buttonOnColourId, t.danger);
     repaint();
 }
