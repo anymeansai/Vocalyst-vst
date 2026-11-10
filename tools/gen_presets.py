@@ -73,7 +73,7 @@ GENRES = {
              {"tune_amount": 70, "tune_speed": 120, "tune_humanize": 40, "eq_lowgain": 1.5, "eq_mid1gain": -1, "eq_highgain": 1,
               "comp_ratio": 3, "comp_attack": 10, "glue_ratio": 3, "glue_thresh": -26, "sat_tone": -30, "sat_drive": 30,
               "slap_mix": 12, "reverb_size": 80, "reverb_decay": 70, "reverb_mix": 30, "reverb_predelay": 40}),
-    "Afrobeats": (["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "air", "chorus", "widener", "delay", "reverb", "limiter"],
+    "Afrobeats": (["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "air", "chorus", "delay", "reverb", "widener", "limiter"],
                   {"tune_speed": 20, "lowcut_freq": 100, "eq_mid2gain": 2.5, "eq_highgain": 2.5, "chorus_mix": 12,
                    "widener_width": 120, "delay_sync": 6, "delay_mix": 16, "delay_feedback": 30, "reverb_mix": 22}),
     "Indie": (["gate", "pop", "tune", "lowcut", "eq", "comp", "sat", "lofi", "glue", "slap", "reverb", "limiter"],
@@ -98,14 +98,14 @@ GENRES = {
 ADLIB_EXTRA = {"delay_mix": 38, "delay_feedback": 50, "reverb_mix": 40, "reverb_size": 75, "reverb_decay": 65,
                "widener_width": 150, "limiter_ceiling": -2.0, "comp_ratio": 6, "gate_thresh": -42}
 ADLIB_CHAINS = {
-    "Trap": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "widener", "delay", "reverb", "limiter"],
-    "R&B": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "doubler", "widener", "delay", "reverb", "limiter"],
-    "Rage": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "dist", "sat", "glue", "harmony", "doubler", "widener", "delay", "reverb", "limiter"],
-    "Pop": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "air", "widener", "delay", "reverb", "limiter"],
-    "Hip-Hop": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "widener", "slap", "reverb", "limiter"],
-    "Hyperpop": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "dist", "exciter", "glue", "harmony", "doubler", "widener", "delay", "reverb", "limiter"],
-    "Plugg": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "lofi", "glue", "doubler", "widener", "delay", "reverb", "limiter"],
-    "Afrobeats": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "chorus", "widener", "delay", "reverb", "limiter"],
+    "Trap": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "delay", "reverb", "widener", "limiter"],
+    "R&B": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "doubler", "delay", "reverb", "widener", "limiter"],
+    "Rage": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "dist", "sat", "glue", "harmony", "doubler", "delay", "reverb", "widener", "limiter"],
+    "Pop": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "air", "delay", "reverb", "widener", "limiter"],
+    "Hip-Hop": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "slap", "reverb", "widener", "limiter"],
+    "Hyperpop": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "dist", "exciter", "glue", "harmony", "doubler", "delay", "reverb", "widener", "limiter"],
+    "Plugg": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "lofi", "glue", "doubler", "delay", "reverb", "widener", "limiter"],
+    "Afrobeats": ["gate", "pop", "tune", "lowcut", "deess", "eq", "comp", "sat", "glue", "chorus", "delay", "reverb", "widener", "limiter"],
 }
 
 # --------------------------------------------------------------------------- variations
@@ -133,7 +133,7 @@ MAIN = {
  ("Trap Soul",     "Tighter tuning and modern presence.", {"tune_speed": 20, "eq_mid2gain": 3, "eq_highgain": 2.5, "comp_ratio": 4.5}, []),
  ("Warm Tape",     "Saturated, soft and slightly dark.", {"sat_drive": 45, "sat_tone": -40, "eq_highgain": 0}, []),
  ("Chorus Glow",   "Shimmering chorus for dreamy passages.", {"chorus_mix": 25, "chorus_depth": 40, "doubler_mix": 15}, ["chorus"]),
- ("Phone Intro",   "Lo-fi telephone intro vibe.", {"phone_mix": 85, "phone_drive": 30, "reverb_mix": 15}, ["phone"]),
+ ("Phone Intro",   "Lo-fi telephone intro vibe.", {"phone_mix": 100, "phone_drive": 30, "reverb_mix": 15}, ["phone"]),
  ("Wide Stack",    "Stereo width for layered backing vocals.", {"widener_width": 160, "doubler_mix": 40, "doubler_detune": 14}, ["widener"]),
  ("Classic 90s",   "Bright, compressed and a short plate.", {"eq_highgain": 3, "comp_ratio": 4, "reverb_size": 45, "reverb_decay": 40, "reverb_mix": 20, "delay_mix": 10}, []),
  ("Breathy",       "Minimal gain reduction and lots of air.", {"comp_ratio": 2, "air_amount": 6, "deess_amount": 14}, []),

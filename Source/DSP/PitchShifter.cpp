@@ -32,11 +32,12 @@ void PitchShifter::setPeriodHint (float periodSamples)
         targetWindow = nominalWindow;
         return;
     }
-    // even number of periods so the two taps (W/2 apart) are in phase; never longer than the
-    // nominal window, so the constant-latency tap offset below stays non-negative
+    // A multiple of four periods keeps the two taps (W/2 apart) in phase even when the detector
+    // reports an octave too high; never longer than the nominal window, so the constant-latency
+    // tap offset below stays non-negative. Low voices fall back to two periods.
     int n = (int) std::floor (nominalWindow / periodSamples);
-    if (n & 1) --n;
-    if (n < 2) n = 2;
+    n -= n % 4;
+    if (n < 4) n = 2;
     float w = (float) n * periodSamples;
     const float minW = (float) (0.012 * sr);
     if (w > nominalWindow) w = nominalWindow;   // period too long to fit two of them: run unsynced
@@ -54,8 +55,10 @@ void PitchShifter::processFrame (const float* in, float* out, int numChannels)
     if (std::abs (drift) < 1.0e-4f)
     {
         // Park the phase on a "pure" tap position so there is no comb filtering at unity.
+        // Move slowly: the delay may change by at most 0.004 samples per sample (about 7 cents),
+        // so settling is inaudible instead of a chirp.
         const float target = (phase < 0.25f || phase >= 0.75f) ? 0.f : 0.5f;
-        const float step = 1.f / (0.05f * (float) sr);
+        const float step = 0.004f / juce::jmax (1.f, window);
         float d = target - phase;
         if (phase >= 0.75f) d = 1.f - phase; // wrap towards 1 (== 0)
         d = juce::jlimit (-step, step, d);

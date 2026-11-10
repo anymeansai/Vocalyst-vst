@@ -124,6 +124,8 @@ public:
     float inputLevel (int ch) const                  { return inPeak[(size_t) juce::jlimit (0, 1, ch)].load(); }
     float outputLevel (int ch) const                 { return outPeak[(size_t) juce::jlimit (0, 1, ch)].load(); }
     float currentLatencySamples() const              { return (float) desiredLatency.load(); }
+    // The host's bypass button drives our own bypass, which keeps the dry signal time-aligned.
+    juce::AudioProcessorParameter* getBypassParameter() const override { return apvts.getParameter (ids::bypass); }
 
     juce::AudioProcessorValueTreeState apvts;
 

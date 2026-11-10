@@ -495,7 +495,51 @@ static void testWetDryAndLatency (VocalystProcessor& p)
         if (std::abs (bestLag - reported) > 2) latencyOk = false;
     }
     CHECK (latencyOk, "Tune: measured delay == reported latency at every pitch (" + report.trim() + ")");
-    setParam ("tune_amount", 100.f);
+
+    // 4) a partial Dry/Wet blend with a latent chain is a true parallel mix: the dry side is delayed too
+    setParam (ids::mix, 50.f);
+    {
+        p.prepareToPlay (sr, block);
+        std::vector<float> in, out;
+        juce::Random noise (42);   // noise has no self-correlation across lags, so lag 0 and the latency lag are distinct
+        for (int b = 0; b < 300; ++b)
+        {
+            for (int i = 0; i < block; ++i) { const float v = 0.3f * (noise.nextFloat() * 2.f - 1.f); for (int ch = 0; ch < 2; ++ch) buf.getWritePointer (ch)[i] = v; }
+            for (int i = 0; i < block; ++i) in.push_back (buf.getReadPointer (0)[i]);
+            p.processBlock (buf, midi);
+            for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]);
+        }
+        const int start = (int) sr * 2, len = (int) sr * 3;
+        auto corrAt = [&] (int lag) { double c = 0.0; for (int i = start; i < start + len; ++i) c += (double) out[(size_t) i] * in[(size_t) (i - lag)]; return c; };
+        double inPow = 0.0; for (int i = start; i < start + len; ++i) inPow += (double) in[(size_t) i] * in[(size_t) i];
+        const double atLatency = corrAt ((int) p.currentLatencySamples()) / inPow, atZero = corrAt (0) / inPow;
+        CHECK (atLatency > 0.9 && atZero < 0.2, "Dry/Wet 50 % with Tune: dry is time-aligned, no slapback (aligned " + juce::String (atLatency, 2) + ", undelayed " + juce::String (atZero, 2) + ")");
+    }
+    setParam (ids::mix, 100.f);
+
+    // 5) an on-pitch note settles at unity without a pitch chirp (period jitter stays tiny)
+    setParam ("tune_amount", 100.f); setParam ("tune_speed", 10.f);
+    p.setKey (0, scales::Chromatic);
+    {
+        p.prepareToPlay (sr, block);
+        std::vector<float> out;
+        // 1.5 s slightly sharp (shifter moves off its parked position), then 2.5 s exactly on pitch
+        for (int b = 0; b < 350; ++b)
+        {
+            fillSine (buf, b < 130 ? 226.0 : 220.0, sr, phase, 0.4f);
+            p.processBlock (buf, midi);
+            for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]);
+        }
+        // zero-crossing periods over the last 1.5 s
+        std::vector<int> crossings;
+        for (int i = (int) out.size() - (int) (1.5 * sr); i + 1 < (int) out.size(); ++i)
+            if (out[(size_t) i] <= 0.f && out[(size_t) i + 1] > 0.f) crossings.push_back (i);
+        double worst = 0.0;
+        const double nominal = sr / 220.0;
+        for (size_t k = 1; k < crossings.size(); ++k) worst = juce::jmax (worst, std::abs ((double) (crossings[k] - crossings[k - 1]) / nominal - 1.0));
+        CHECK (crossings.size() > 200 && worst < 0.02, "Tune at unity: no chirp while parking (worst period deviation " + juce::String (worst * 100.0, 2) + " %)");
+    }
+    setParam ("tune_speed", 25.f);
 }
 
 static void testState()

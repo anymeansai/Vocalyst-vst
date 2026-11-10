@@ -321,10 +321,16 @@ void VocalystProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     }
     else
     {
+        // the dry side of the Dry/Wet blend is delayed by the chain's latency so a partial
+        // blend is a true parallel mix, not a slapback double
         for (int ch = 0; ch < 2; ++ch)
         {
-            const auto* src = dry.getReadPointer (ch);
-            for (int i = 0; i < n; ++i) dryDelay[ch].push (src[i]);
+            auto* d = dry.getWritePointer (ch);
+            for (int i = 0; i < n; ++i)
+            {
+                dryDelay[ch].push (d[i]);
+                if (reportedLatency > 0) d[i] = dryDelay[ch].read ((float) reportedLatency);
+            }
         }
     }
 
