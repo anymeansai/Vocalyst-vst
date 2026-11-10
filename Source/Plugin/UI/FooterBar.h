@@ -29,8 +29,8 @@ private:
     Knob inKnob, mixKnob, outKnob;
     LevelMeter inMeter, outMeter;
     juce::Label latencyLabel, hint, matchLabel;
-    PillButton bypassBtn { "BYPASS" }, matchBtn { "GAIN MATCH" }, metersBtn { "METERS" };
-    std::unique_ptr<juce::ButtonParameterAttachment> bypassAtt, matchAtt;
+    PillButton bypassBtn { "BYPASS" }, matchBtn { "GAIN MATCH" }, liveBtn { "LIVE" }, metersBtn { "METERS" };
+    std::unique_ptr<juce::ButtonParameterAttachment> bypassAtt, matchAtt, liveAtt;
 };
 
 } // namespace vocalyst::ui

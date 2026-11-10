@@ -24,7 +24,7 @@ private:
 
     VocalystProcessor& processor;
     juce::ComboBox themeBox, scaleBox, startBox, modeBox;
-    PillButton metersBtn { "ON" }, tipsBtn { "ON" }, linkBtn { "ON" }, matchBtn { "ON" };
+    PillButton metersBtn { "ON" }, tipsBtn { "ON" }, linkBtn { "ON" }, matchBtn { "ON" }, liveBtn { "ON" };
     juce::TextButton presetsFolderBtn { "OPEN PRESETS FOLDER" }, communityFolderBtn { "OPEN COMMUNITY FOLDER" },
                      resetBtn { "RESET TO DEFAULTS" }, closeBtn { "DONE" };
     std::vector<Row> rows;

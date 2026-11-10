@@ -21,6 +21,7 @@ public:
     bool  tooltips() const         { return props.getBoolValue ("tooltips", true); }
     bool  autoKeyLinkDefault() const { return props.getBoolValue ("autoKeyLink", false); }
     bool  gainMatchDefault() const { return props.getBoolValue ("gainMatch", false); }
+    bool  liveDefault() const      { return props.getBoolValue ("live", false); }
 
     void setTheme (int v)              { set ("theme", v); }
     void setUiScale (float v)          { set ("uiScale", (double) v); }
@@ -30,6 +31,7 @@ public:
     void setTooltips (bool v)          { set ("tooltips", v); }
     void setAutoKeyLinkDefault (bool v){ set ("autoKeyLink", v); }
     void setGainMatchDefault (bool v)  { set ("gainMatch", v); }
+    void setLiveDefault (bool v)       { set ("live", v); }
     void resetToDefaults();
     bool reloadIfChanged();            // another plugin window saved the file: re-read it (returns true when it did)
 

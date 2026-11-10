@@ -39,6 +39,8 @@ VocalystEditor::VocalystEditor (VocalystProcessor& p)
         if (s.autoKeyLinkDefault()) vocalystProcessor.setAutoKeyLinked (true);
         if (s.gainMatchDefault())
             if (auto* mp = vocalystProcessor.apvts.getParameter (ids::match)) mp->setValueNotifyingHost (1.f);
+        if (s.liveDefault())
+            if (auto* lp = vocalystProcessor.apvts.getParameter (ids::live)) lp->setValueNotifyingHost (1.f);
     }
     if (s.defaultMode() != Settings::ModeLastUsed) vocalystProcessor.setSimpleMode (s.defaultMode() == Settings::ModeSimple);
     mixView.refreshMode();

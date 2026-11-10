@@ -57,9 +57,10 @@ FooterBar::FooterBar (VocalystProcessor& p)
     latencyLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (latencyLabel);
     hint.setJustificationType (juce::Justification::centred);
-    hint.setText ("Raw to finished vocal in seconds. Pick a preset, set the key, press Analyze.", juce::dontSendNotification);
+    hint.setText ("Pick a preset, set the key, press Analyze.", juce::dontSendNotification);
     addAndMakeVisible (hint);
-    for (auto* b : { &bypassBtn, &matchBtn }) { b->setClickingTogglesState (true); addAndMakeVisible (b); }
+    for (auto* b : { &bypassBtn, &matchBtn, &liveBtn }) { b->setClickingTogglesState (true); addAndMakeVisible (b); }
+    liveBtn.setTooltip ("Live: zero-latency mode for tracking. Tune splices inside one pitch period (under 5 ms, about 0 when on pitch) instead of its 20 ms window, and the plugin reports no latency to the DAW.");
     mixKnob.slider.setTooltip ("Dry/Wet: 100 % = the whole vocal goes through the chain (normal insert). Lower it only for parallel blends.");
     inKnob.slider.setTooltip ("Input trim before the chain");
     outKnob.slider.setTooltip ("Output trim after the chain");
@@ -68,6 +69,7 @@ FooterBar::FooterBar (VocalystProcessor& p)
     metersBtn.setTooltip ("Show the spectrum analyzer and stereo width meters");
     if (auto* bp = processor.apvts.getParameter (ids::bypass)) bypassAtt = std::make_unique<juce::ButtonParameterAttachment> (*bp, bypassBtn);
     if (auto* mp = processor.apvts.getParameter (ids::match))  matchAtt  = std::make_unique<juce::ButtonParameterAttachment> (*mp, matchBtn);
+    if (auto* lp = processor.apvts.getParameter (ids::live))   liveAtt   = std::make_unique<juce::ButtonParameterAttachment> (*lp, liveBtn);
     addAndMakeVisible (metersBtn);
     metersBtn.onClick = [this] { metersBtn.setActive (! metersBtn.isActive()); if (onMetersToggled) onMetersToggled (metersBtn.isActive()); };
     matchLabel.setJustificationType (juce::Justification::centred);
@@ -92,7 +94,7 @@ void FooterBar::timerCallback()
     inMeter.setLevels (processor.inputLevel (0), processor.inputLevel (1));
     outMeter.setLevels (processor.outputLevel (0), processor.outputLevel (1));
     const int lat = (int) processor.currentLatencySamples();
-    latencyLabel.setText (lat > 0 ? "Latency " + juce::String (lat) + " smp" : "Zero latency", juce::dontSendNotification);
+    latencyLabel.setText (processor.isLiveMode() ? "Live  -  0 latency" : (lat > 0 ? "Latency " + juce::String (lat) + " smp" : "Zero latency"), juce::dontSendNotification);
     const float mg = processor.matchGainDbNow();
     matchLabel.setText (processor.isMatchOn() ? "match " + juce::String (mg >= 0.f ? "+" : "") + juce::String (mg, 1) + " dB" : "A/B at equal loudness", juce::dontSendNotification);
 }
@@ -108,10 +110,11 @@ void FooterBar::resized()
     inKnob.setBounds (r.removeFromLeft (66));
     inMeter.setBounds (r.removeFromLeft (110).reduced (6, 22));
     r.removeFromLeft (8);
-    auto ctl = r.removeFromLeft (300);
+    auto ctl = r.removeFromLeft (366);
     auto row1 = ctl.removeFromTop (ctl.getHeight() / 2 + 2).reduced (0, 6);
     bypassBtn.setBounds (row1.removeFromLeft (84)); row1.removeFromLeft (6);
     matchBtn.setBounds (row1.removeFromLeft (112)); row1.removeFromLeft (6);
+    liveBtn.setBounds (row1.removeFromLeft (66)); row1.removeFromLeft (6);
     metersBtn.setBounds (row1.removeFromLeft (84));
     matchLabel.setBounds (ctl.withTrimmedLeft (90).withWidth (112).reduced (0, 2));
     r.removeFromLeft (6);

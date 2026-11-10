@@ -4,12 +4,18 @@
 namespace vocalyst::dsp
 {
 
-// Time-domain pitch shifter built from two crossfaded delay taps (Doppler style).
-// When a period hint is supplied, the window snaps to a whole number of periods so
-// both taps stay phase-aligned, which keeps small corrections nearly artifact-free.
-// The taps are offset so the delay at unity ratio is always nominalWindow / 2 + 1,
-// whatever the current (period-synchronous) window: the latency we report is exact and
+// Time-domain pitch shifter with two algorithms:
+//
+// Studio (default): two crossfaded delay taps (Doppler style). When a period hint is supplied,
+// the window snaps to a whole number of periods so both taps stay phase-aligned, which keeps
+// small corrections nearly artifact-free. The taps are offset so the delay at unity ratio is
+// always nominalWindow / 2 + 1, whatever the current window: the latency we report is exact and
 // constant, and a window change never produces a pitch glide while the phase is parked.
+//
+// Live: one tap whose delay drifts with the ratio inside a single pitch period and splices back
+// by exactly one period (short equal-power crossfade) when it runs out of room. The delay never
+// exceeds one period, eases to about zero when the ratio is unity, and no latency is reported:
+// this is the zero-latency mode for tracking.
 class PitchShifter
 {
 public:
@@ -19,14 +25,20 @@ public:
     void setRatio (float newRatio)        { targetRatio = juce::jlimit (0.25f, 4.0f, newRatio); }
     void setPeriodHint (float periodSamples); // 0 = none
     void setNominalWindowMs (float ms)    { nominalWindow = (float) (ms * 0.001 * sr); }
+    void setLiveMode (bool shouldBeLive);
+    bool isLiveMode() const               { return live; }
 
     // process one frame (all channels), in -> out may alias
     void processFrame (const float* in, float* out, int numChannels);
 
-    int   latencySamples() const          { return (int) (nominalWindow * 0.5f) + 1; }
+    int   latencySamples() const          { return live ? 0 : (int) (nominalWindow * 0.5f) + 1; }
     float currentRatio() const            { return ratio; }
+    float currentDelaySamples() const     { return live ? (xfPos >= 0.f ? juce::jmax (xfFrom, xfTo) : liveDelay) : nominalWindow * 0.5f + 1.f; }   // live: the longest tap in use
 
 private:
+    void processStudio (const float* in, float* out, int numChannels);
+    void processLive (const float* in, float* out, int numChannels);
+
     double sr = 44100.0;
     int    channels = 2;
     std::vector<DelayLine> lines;
@@ -34,6 +46,13 @@ private:
     float  ratio = 1.f, targetRatio = 1.f;
     float  phase = 0.f;
     float  windowSmooth = 0.999f, ratioSmooth = 0.995f;
+
+    // live mode
+    bool   live = false;
+    float  livePeriod = 220.f, targetPeriod = 220.f;   // samples
+    float  liveDelay = 1.5f;                            // current tap delay in samples
+    float  xfPos = -1.f, xfLen = 64.f, xfFrom = 0.f, xfTo = 0.f;   // splice crossfade state (xfPos < 0: idle)
+    static constexpr float kMinDelay = 1.5f;
 };
 
 } // namespace vocalyst::dsp

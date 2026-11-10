@@ -22,6 +22,7 @@ struct ProcessInfo
     float driveFactor = 1.f;    // scales saturation / distortion / exciter
     int   noteMask = 0xFFF;     // absolute pitch classes Tune may snap to (bit n = pitch class n)
     bool  transportPlaying = true;
+    bool  live = false;         // zero-latency tracking mode (Tune splices within one period)
     struct PitchTrace* trace = nullptr;
 };
 

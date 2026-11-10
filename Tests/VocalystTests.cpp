@@ -3,6 +3,7 @@
 
 #include "../Source/Plugin/VocalystProcessor.h"
 #include "../Source/DSP/PitchDetector.h"
+#include "../Source/DSP/PitchShifter.h"
 #include "../Source/Core/KeyDetector.h"
 #include "../Source/Core/MeterEngine.h"
 #include <juce_events/juce_events.h>
@@ -544,6 +545,104 @@ static void testWetDryAndLatency (VocalystProcessor& p)
     setParam ("tune_speed", 25.f);
 }
 
+static void testLiveMode (VocalystProcessor& p)
+{
+    std::cout << "Live mode (zero latency tuning)\n";
+    const double sr = 44100.0; const int block = 512;
+    auto setParam = [&p] (const char* id, float v) { auto* prm = p.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); };
+
+    // --- shifter alone: delay stays inside one period and eases to zero at unity
+    {
+        dsp::PitchShifter sh;
+        sh.prepare (sr, 1);
+        sh.setLiveMode (true);
+        const float period = (float) (sr / 220.0);
+        sh.setPeriodHint (period);
+        juce::Random noise (3);
+        std::vector<float> in, out;
+        float worst = 0.f;
+        auto run = [&] (float ratio, int samples)
+        {
+            sh.setRatio (ratio);
+            for (int i = 0; i < samples; ++i)
+            {
+                const float x = 0.3f * (noise.nextFloat() * 2.f - 1.f); float y = x; sh.processFrame (&x, &y, 1); in.push_back (x); out.push_back (y);
+                worst = juce::jmax (worst, sh.currentDelaySamples());
+            }
+        };
+        run (1.0594f, (int) sr * 2);   // up a semitone
+        run (0.9439f, (int) sr * 2);   // down a semitone
+        run (1.f, (int) sr * 2);       // unity
+        CHECK (worst <= period + 10.f, "live shifter: delay never exceeds one period while correcting (max " + juce::String (worst, 1) + " of " + juce::String ((int) period) + " samples)");
+        // at unity the tap eases to the front of the line: cross-correlate the settled tail (constant delay, so this is exact)
+        auto lagAt = [&] (int from, int len, int maxLag)
+        {
+            int best = -1; double bestC = -1.0;
+            for (int lag = 0; lag <= maxLag; ++lag)
+            {
+                double c = 0.0;
+                for (int i = from; i < from + len; ++i) c += (double) out[(size_t) i] * in[(size_t) (i - lag)];
+                if (c > bestC) { bestC = c; best = lag; }
+            }
+            return best;
+        };
+        const int settled = lagAt ((int) sr * 6 - 4096, 2048, 600);
+        CHECK (settled <= 3 && sh.currentDelaySamples() <= 3.f, "live shifter: delay eases to about zero at unity (" + juce::String (settled) + " samples)");
+        CHECK (sh.latencySamples() == 0, "live shifter reports zero latency");
+    }
+
+    // --- shifter alone: a semitone shift on a tone is clean (pitch exact, level steady)
+    {
+        dsp::PitchShifter sh;
+        sh.prepare (sr, 1);
+        sh.setLiveMode (true);
+        sh.setPeriodHint ((float) (sr / 220.0));
+        sh.setRatio (1.0594631f);
+        std::vector<float> out;
+        double ph = 0.0;
+        for (int i = 0; i < (int) sr * 3; ++i)
+        {
+            const float x = 0.4f * (float) std::sin (ph); ph += 2.0 * juce::MathConstants<double>::pi * 220.0 / sr;
+            float y = x; sh.processFrame (&x, &y, 1); out.push_back (y);
+        }
+        const float f = measurePitch (out, sr, (int) sr);
+        CHECK (std::abs (f - 233.08f) < 2.f, "live shifter: 220 Hz up a semitone -> " + juce::String (f, 2) + " Hz");
+        float lo = 1.f, hi = 0.f;
+        for (int b = (int) sr; b + block <= (int) out.size(); b += block)
+        {
+            float acc = 0.f; for (int i = b; i < b + block; ++i) acc += out[(size_t) i] * out[(size_t) i];
+            const float rms = std::sqrt (acc / (float) block); lo = juce::jmin (lo, rms); hi = juce::jmax (hi, rms);
+        }
+        const float rippleDb = 20.f * std::log10 (hi / juce::jmax (1.0e-6f, lo));
+        CHECK (rippleDb < 1.5f, "live shifter: steady level while splicing (ripple " + juce::String (rippleDb, 2) + " dB)");
+    }
+
+    // --- in the plugin: zero reported latency, correction still works, switching is smooth
+    p.setChainOrder ({ ModuleId::Tune });
+    p.prepareToPlay (sr, block);
+    setParam ("tune_on", 1.f); setParam ("tune_amount", 100.f); setParam ("tune_speed", 10.f); setParam ("tune_transpose", 0.f);
+    p.setKey (0, scales::Chromatic);
+    setParam (ids::live, 1.f);
+    juce::AudioBuffer<float> buf (2, block); juce::MidiBuffer midi; double phase = 0.0;
+    std::vector<float> out;
+    for (int b = 0; b < 400; ++b) { fillSine (buf, 226.0, sr, phase, 0.4f); p.processBlock (buf, midi); for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]); }
+    CHECK (p.currentLatencySamples() == 0.f, "plugin reports 0 latency in live mode");
+    const float f = measurePitch (out, sr, (int) sr);
+    CHECK (std::abs (f - 220.f) < 2.5f, "live mode: 226 Hz corrected to " + juce::String (f, 2) + " Hz");
+    // switch back: a short dip, no click (max sample-to-sample jump stays small)
+    setParam (ids::live, 0.f);
+    float maxJump = 0.f;
+    for (int b = 0; b < 30; ++b)
+    {
+        fillSine (buf, 220.0, sr, phase, 0.4f); p.processBlock (buf, midi);
+        const float* o = buf.getReadPointer (0);
+        for (int i = 1; i < block; ++i) maxJump = juce::jmax (maxJump, std::abs (o[i] - o[i - 1]));
+    }
+    CHECK (maxJump < 0.08f, "leaving live mode fades instead of clicking (max step " + juce::String (maxJump, 3) + ")");
+    CHECK (p.currentLatencySamples() == 883.f, "studio latency restored after live mode");
+    setParam ("tune_speed", 25.f);
+}
+
 static void testState()
 {
     std::cout << "State\n";
@@ -582,6 +681,7 @@ int main()
         testAnalyzer (p);
         testNewFeatures (p);
         testWetDryAndLatency (p);
+        testLiveMode (p);
     }
     testPitchDetector();
     testKeyDetector();

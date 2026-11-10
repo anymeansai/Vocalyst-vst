@@ -66,6 +66,7 @@ public:
         detector.reset(); shifter.reset();
         correction = targetCorrection = 0.f; vibOffset = 0.f; midiSlow = 0.f;
         stableTime = 0.f; silentTime = 1.f; lastTarget = -1; voiced = false;
+        fadeStep = 0; fadeGain = 1.f;
     }
     int latencySamples() const override { return shifter.latencySamples(); }
 
@@ -89,10 +90,20 @@ public:
             lastRange = range;
         }
 
+        if (info.live != shifter.isLiveMode() && fadeStep == 0) fadeStep = 1;   // fade out, switch, fade in
+
         auto* L = b.getWritePointer (0); auto* R = b.getWritePointer (1);
         const int n = b.getNumSamples();
         for (int i = 0; i < n; ++i)
         {
+            if (fadeStep > 0)
+            {
+                // 128-sample dip to silence around the algorithm switch so the tap jump is inaudible
+                if (fadeStep == kFadeLen) shifter.setLiveMode (info.live);
+                const float x = (float) fadeStep / (float) kFadeLen;      // 0..2
+                fadeGain = x < 1.f ? 1.f - x : x - 1.f;
+                if (++fadeStep > 2 * kFadeLen) { fadeStep = 0; fadeGain = 1.f; }
+            }
             detector.push (0.5f * (L[i] + R[i]));
             if (detector.hasNewEstimate())
             {
@@ -130,12 +141,14 @@ public:
             shifter.setRatio (std::pow (2.f, (correction + vibOffset + transpose) / 12.f));
             float frame[2] { L[i], R[i] };
             shifter.processFrame (frame, frame, 2);
-            L[i] = frame[0]; R[i] = frame[1];
+            L[i] = frame[0] * fadeGain; R[i] = frame[1] * fadeGain;
         }
     }
 private:
+    static constexpr int kFadeLen = 128;
     double sr = 44100.0;
     PitchDetector detector; PitchShifter shifter;
+    int fadeStep = 0; float fadeGain = 1.f;
     float correction = 0.f, targetCorrection = 0.f, vibOffset = 0.f, midiSlow = 0.f, coeff = 0.f, stableTime = 0.f, silentTime = 1.f;
     int lastTarget = -1, lastRange = -1;
     bool voiced = false;

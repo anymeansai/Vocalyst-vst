@@ -73,6 +73,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VocalystProcessor::createLay
     params.push_back (makeFloat (ids::macroDrive, "Drive", 0.f,    100.f, 50.f, 1.f, "%", 0));
     params.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::bypass, 1 }, "Bypass", false));
     params.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::match, 1 },  "Loudness Match", false));
+    params.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::live, 1 },   "Live (zero latency)", false));
     for (int i = 0; i < 12; ++i)
         params.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::note (i), 1 }, "Note " + scales::keyNames()[i], true));
     return { params.begin(), params.end() };
@@ -103,6 +104,7 @@ VocalystProcessor::VocalystProcessor()
     pMDrive = apvts.getRawParameterValue (ids::macroDrive);
     pBypass = apvts.getRawParameterValue (ids::bypass);
     pMatch = apvts.getRawParameterValue (ids::match);
+    pLive = apvts.getRawParameterValue (ids::live);
     pTuneMidi = apvts.getRawParameterValue (paramId (ModuleId::Tune, "midi"));
     for (int i = 0; i < 12; ++i) pNotes[(size_t) i] = apvts.getRawParameterValue (ids::note (i));
     apvts.addParameterListener (ids::key, this);
@@ -246,6 +248,7 @@ void VocalystProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         if (pTuneMidi != nullptr && pTuneMidi->load() > 0.5f && hm != 0) mask = hm;
         info.noteMask = mask == 0 ? 0xFFF : mask;
     }
+    info.live = pLive->load() > 0.5f;
     info.key = (int) pKey->load();
     info.scale = (int) pScale->load();
     info.tuneFactor  = pMTune->load() / 50.f;

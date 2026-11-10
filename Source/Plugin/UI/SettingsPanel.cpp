@@ -20,6 +20,7 @@ SettingsPanel::SettingsPanel (VocalystProcessor& p) : processor (p)
     setupToggle (tipsBtn,   [&s] (bool on) { s.setTooltips (on); });
     setupToggle (linkBtn,   [&s] (bool on) { s.setAutoKeyLinkDefault (on); });
     setupToggle (matchBtn,  [&s] (bool on) { s.setGainMatchDefault (on); });
+    setupToggle (liveBtn,   [&s] (bool on) { s.setLiveDefault (on); });
 
     rows = {
         { "Theme",                  "Brushed Metal, White or Dark. Applies to every Vocalyst window.",          &themeBox },
@@ -28,6 +29,7 @@ SettingsPanel::SettingsPanel (VocalystProcessor& p) : processor (p)
         { "Default mode",           "Simple (six macros) or Advanced (full chain) when the window opens.",      &modeBox },
         { "Show meters on open",    "Spectrum analyzer and stereo width strip visible from the start.",         &metersBtn },
         { "Gain match on open",     "A/B at equal loudness is switched on for new instances.",                 &matchBtn },
+        { "Live mode on open",      "Zero-latency tracking mode is switched on for new instances.",             &liveBtn },
         { "Auto Key link",          "New instances follow Vocalyst Auto Key automatically.",                    &linkBtn },
         { "Tooltips",               "Show hints when hovering over controls.",                                  &tipsBtn },
     };
@@ -67,7 +69,7 @@ void SettingsPanel::refreshFromSettings()
     startBox.setSelectedId (juce::jlimit (0, 3, s.startPage()) + 1, juce::dontSendNotification);
     modeBox.setSelectedId (juce::jlimit (0, 2, s.defaultMode()) + 1, juce::dontSendNotification);
     auto setT = [] (PillButton& b, bool on) { b.setActive (on); b.setButtonText (on ? "ON" : "OFF"); };
-    setT (metersBtn, s.metersOnOpen()); setT (tipsBtn, s.tooltips()); setT (linkBtn, s.autoKeyLinkDefault()); setT (matchBtn, s.gainMatchDefault());
+    setT (metersBtn, s.metersOnOpen()); setT (tipsBtn, s.tooltips()); setT (linkBtn, s.autoKeyLinkDefault()); setT (matchBtn, s.gainMatchDefault()); setT (liveBtn, s.liveDefault());
     updating = false;
     repaint();
 }
@@ -87,7 +89,7 @@ void SettingsPanel::paint (juce::Graphics& g)
     drawText (g, "SETTINGS", r.removeFromTop (26), juce::Justification::centredLeft, t.text, fontBold (20.f));
     drawText (g, "Saved for this computer, shared by every Vocalyst instance.", r.removeFromTop (18), juce::Justification::centredLeft, t.dim, font (12.f));
     r.removeFromTop (10);
-    const int rowH = 46;
+    const int rowH = 42;
     for (auto& row : rows)
     {
         auto line = r.removeFromTop (rowH);
@@ -107,7 +109,7 @@ void SettingsPanel::resized()
     auto c = card();
     auto r = c.reduced (28, 22);
     r.removeFromTop (54);
-    const int rowH = 46;
+    const int rowH = 42;
     for (auto& row : rows)
     {
         auto line = r.removeFromTop (rowH);

@@ -109,6 +109,7 @@ public:
     float wetLoudnessDb() const                      { return wetDb.load(); }
     bool  isBypassed() const                         { return pBypass != nullptr && pBypass->load() > 0.5f; }
     bool  isMatchOn() const                          { return pMatch != nullptr && pMatch->load() > 0.5f; }
+    bool  isLiveMode() const                         { return pLive != nullptr && pLive->load() > 0.5f; }
     bool applySharedKey();                            // pull from Vocalyst Auto Key
     bool isAutoKeyLinked() const                     { return (bool) uiState.getProperty ("autoKeyLink", false); }
     void setAutoKeyLinked (bool b)                   { uiState.setProperty ("autoKeyLink", b, nullptr); }
@@ -184,7 +185,7 @@ private:
     std::atomic<float>* pKey = nullptr;    std::atomic<float>* pScale = nullptr;
     std::atomic<float>* pMTune = nullptr;  std::atomic<float>* pMClean = nullptr; std::atomic<float>* pMTone = nullptr;
     std::atomic<float>* pMSpace = nullptr; std::atomic<float>* pMWidth = nullptr; std::atomic<float>* pMDrive = nullptr;
-    std::atomic<float>* pBypass = nullptr; std::atomic<float>* pMatch = nullptr; std::atomic<float>* pTuneMidi = nullptr;
+    std::atomic<float>* pBypass = nullptr; std::atomic<float>* pMatch = nullptr; std::atomic<float>* pLive = nullptr; std::atomic<float>* pTuneMidi = nullptr;
     std::array<std::atomic<float>*, 12> pNotes {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VocalystProcessor)
