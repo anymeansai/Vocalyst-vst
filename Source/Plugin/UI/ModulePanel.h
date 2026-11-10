@@ -11,8 +11,8 @@ class ModulePanel : public juce::Component
 public:
     explicit ModulePanel (VocalystProcessor&);
     void setModule (ModuleId id);
-    void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
 private:
     VocalystProcessor& processor;
     ModuleId current = ModuleId::Count;

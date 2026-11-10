@@ -62,7 +62,6 @@ const ParamSpec*  findParam (ModuleId id, const juce::String& paramKey);
 juce::String paramId  (ModuleId id, const char* paramKey);   // "gate_thresh"
 juce::String enableId (ModuleId id);                         // "gate_on"
 const char*  categoryName (ModuleCategory c);
-juce::Colour categoryColour (ModuleCategory c);
 
 // Global (non-module) parameter ids
 namespace ids

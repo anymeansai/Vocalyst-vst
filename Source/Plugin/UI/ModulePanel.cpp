@@ -5,12 +5,8 @@ namespace vocalyst::ui
 
 ModulePanel::ModulePanel (VocalystProcessor& p) : processor (p)
 {
-    title.setFont (font (18.f, true));
     addAndMakeVisible (title);
-    description.setFont (font (12.f));
-    description.setColour (juce::Label::textColourId, colours::textDim());
     addAndMakeVisible (description);
-    category.setFont (font (10.5f, true));
     category.setJustificationType (juce::Justification::centred);
     addAndMakeVisible (category);
     power.setClickingTogglesState (true);
@@ -25,7 +21,21 @@ ModulePanel::ModulePanel (VocalystProcessor& p) : processor (p)
         presetBox.setSelectedId (0, juce::dontSendNotification);
     };
     addAndMakeVisible (presetBox);
+    lookAndFeelChanged();
     setModule (ModuleId::Count);
+}
+
+void ModulePanel::lookAndFeelChanged()
+{
+    auto& t = theme();
+    title.setFont (font (18.f, true));
+    title.setColour (juce::Label::textColourId, t.text);
+    description.setFont (font (12.f));
+    description.setColour (juce::Label::textColourId, t.dim);
+    category.setFont (fontLabel (10.5f));
+    category.setColour (juce::Label::textColourId, current != ModuleId::Count ? categoryAccent (moduleSpec (current).category) : t.dim);
+    for (auto& l : comboLabels) { l->setFont (font (12.f, true)); l->setColour (juce::Label::textColourId, t.dim); }
+    repaint();
 }
 
 void ModulePanel::setModule (ModuleId id)
@@ -38,7 +48,7 @@ void ModulePanel::setModule (ModuleId id)
     if (! valid)
     {
         title.setText ("No module selected", juce::dontSendNotification);
-        description.setText ("Click a tile in the chain above, or press + ADD to insert one of the 27 effects.", juce::dontSendNotification);
+        description.setText ("Click a tile in the chain above, or press + ADD to insert one of the 29 effects.", juce::dontSendNotification);
         resized(); repaint();
         return;
     }
@@ -46,7 +56,7 @@ void ModulePanel::setModule (ModuleId id)
     title.setText (spec.name, juce::dontSendNotification);
     description.setText (spec.description, juce::dontSendNotification);
     category.setText (juce::String (categoryName (spec.category)).toUpperCase(), juce::dontSendNotification);
-    category.setColour (juce::Label::textColourId, categoryColour (spec.category));
+    category.setColour (juce::Label::textColourId, categoryAccent (spec.category));
     for (int i = 0; i < (int) spec.presets.size(); ++i) presetBox.addItem (spec.presets[(size_t) i].name, i + 1);
     presetBox.setEnabled (! spec.presets.empty());
     if (auto* param = processor.apvts.getParameter (enableId (id)))
@@ -65,27 +75,20 @@ void ModulePanel::setModule (ModuleId id)
             lbl->setText (ps.name, juce::dontSendNotification);
             lbl->setFont (font (12.f, true));
             lbl->setJustificationType (juce::Justification::centred);
-            lbl->setColour (juce::Label::textColourId, colours::textDim());
+            lbl->setColour (juce::Label::textColourId, theme().dim);
             addAndMakeVisible (*lbl);
             combos.push_back (std::move (box));
             comboLabels.push_back (std::move (lbl));
         }
         else
         {
-            auto k = std::make_unique<Knob> (ps.name, param, categoryColour (spec.category));
+            const auto cat = spec.category;
+            auto k = std::make_unique<Knob> (ps.name, param, [cat] { return categoryAccent (cat); });
             addAndMakeVisible (*k);
             knobs.push_back (std::move (k));
         }
     }
     resized(); repaint();
-}
-
-void ModulePanel::paint (juce::Graphics& g)
-{
-    g.setColour (colours::panel());
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.f);
-    g.setColour (colours::outline());
-    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 10.f, 1.f);
 }
 
 void ModulePanel::resized()

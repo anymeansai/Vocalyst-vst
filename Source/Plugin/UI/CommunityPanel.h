@@ -13,6 +13,7 @@ public:
     explicit CommunityPanel (VocalystProcessor&);
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
     void refresh();
 private:
     struct Model : juce::ListBoxModel

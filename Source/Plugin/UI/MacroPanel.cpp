@@ -5,48 +5,53 @@ namespace vocalyst::ui
 
 MacroPanel::MacroPanel (VocalystProcessor& p) : processor (p)
 {
-    struct M { const char* id; const char* name; const char* caption; juce::Colour c; };
+    struct M { const char* id; const char* name; const char* caption; ModuleCategory cat; };
     const M macros[] = {
-        { ids::macroTune,  "TUNE",  "Pitch correction strength and speed",        categoryColour (ModuleCategory::Clean) },
-        { ids::macroClean, "CLEAN", "Gate, de-esser and compression intensity",    categoryColour (ModuleCategory::Dynamics) },
-        { ids::macroTone,  "TONE",  "Dark  <->  bright tilt",                      categoryColour (ModuleCategory::Tone) },
-        { ids::macroDrive, "DRIVE", "Saturation, distortion and exciter",          categoryColour (ModuleCategory::Color) },
-        { ids::macroWidth, "WIDTH", "Doubler, widener and chorus",                  categoryColour (ModuleCategory::Modulation) },
-        { ids::macroSpace, "SPACE", "Reverb, delay and slap amount",               categoryColour (ModuleCategory::Space) },
+        { ids::macroTune,  "Tune",  "Pitch correction strength and speed",        ModuleCategory::Clean },
+        { ids::macroClean, "Clean", "Gate, de-esser and compression intensity",    ModuleCategory::Dynamics },
+        { ids::macroTone,  "Tone",  "Dark  <->  bright tilt",                      ModuleCategory::Tone },
+        { ids::macroDrive, "Drive", "Saturation, distortion and exciter",          ModuleCategory::Color },
+        { ids::macroWidth, "Width", "Doubler, widener and chorus",                  ModuleCategory::Modulation },
+        { ids::macroSpace, "Space", "Reverb, delay and slap amount",               ModuleCategory::Space },
     };
     for (auto& m : macros)
     {
-        auto k = std::make_unique<Knob> (m.name, processor.apvts.getParameter (m.id), m.c);
-        k->title.setFont (font (14.f, true));
-        k->title.setColour (juce::Label::textColourId, colours::text());
+        const auto cat = m.cat;
+        auto k = std::make_unique<Knob> (m.name, processor.apvts.getParameter (m.id), [cat] { return categoryAccent (cat); });
+        k->setLargeTitle (true);
         addAndMakeVisible (*k);
         knobs.push_back (std::move (k));
         captions.push_back (m.caption);
     }
     heading.setText ("SIMPLE MODE", juce::dontSendNotification);
-    heading.setFont (font (11.f, true));
-    heading.setColour (juce::Label::textColourId, colours::textDim());
     addAndMakeVisible (heading);
     sub.setText ("Six macros shape the loaded preset. 50 % = exactly as the preset was designed. Switch to ADVANCED for the full chain.", juce::dontSendNotification);
-    sub.setFont (font (12.f));
-    sub.setColour (juce::Label::textColourId, colours::textDim());
     sub.setJustificationType (juce::Justification::centred);
     addAndMakeVisible (sub);
+    lookAndFeelChanged();
     processor.addVocalystListener (this);
 }
 
 MacroPanel::~MacroPanel() { processor.removeVocalystListener (this); }
 
+void MacroPanel::lookAndFeelChanged()
+{
+    auto& t = theme();
+    heading.setFont (fontLabel (10.5f));
+    heading.setColour (juce::Label::textColourId, t.dim);
+    sub.setFont (font (12.f));
+    sub.setColour (juce::Label::textColourId, t.dim);
+    repaint();
+}
+
 void MacroPanel::paint (juce::Graphics& g)
 {
-    g.setColour (colours::panel());
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.f);
-    g.setColour (colours::outline());
-    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 10.f, 1.f);
+    auto& t = theme();
+    // the MIX page draws the card behind this panel
 
     // captions under knobs
     g.setFont (font (11.f));
-    g.setColour (colours::textDim());
+    g.setColour (t.dim);
     for (size_t i = 0; i < knobs.size(); ++i)
     {
         auto b = knobs[i]->getBounds();
@@ -56,23 +61,22 @@ void MacroPanel::paint (juce::Graphics& g)
     // chain overview chips
     auto order = processor.getChainOrder();
     auto area = getLocalBounds().reduced (16, 10).removeFromBottom (52);
-    g.setColour (colours::textDim());
-    g.setFont (font (10.5f, true));
-    g.drawText ("ACTIVE CHAIN", area.removeFromTop (14), juce::Justification::centredLeft);
+    drawSectionLabel (g, "Active chain", area.removeFromTop (14));
     area.removeFromTop (4);
     int x = area.getX();
     for (auto id : order)
     {
         auto& spec = moduleSpec (id);
         const bool on = processor.apvts.getRawParameterValue (enableId (id))->load() > 0.5f;
+        const auto cat = categoryAccent (spec.category);
         const int w = (int) juce::GlyphArrangement::getStringWidth (font (11.f, true), spec.name) + 22;
         if (x + w > area.getRight()) break;
         auto chip = juce::Rectangle<int> (x, area.getY(), w, 22);
-        g.setColour (on ? categoryColour (spec.category).withAlpha (0.18f) : colours::panelLight());
+        g.setColour (on ? cat.withAlpha (t.metal ? 0.22f : 0.16f) : t.surface2);
         g.fillRoundedRectangle (chip.toFloat(), 11.f);
-        g.setColour (on ? categoryColour (spec.category) : colours::outline());
+        g.setColour (on ? cat : t.border);
         g.drawRoundedRectangle (chip.toFloat().reduced (0.5f), 11.f, 1.f);
-        g.setColour (on ? colours::text() : colours::textDim());
+        g.setColour (on ? t.text : t.dim);
         g.setFont (font (11.f, true));
         g.drawText (spec.name, chip, juce::Justification::centred);
         x += w + 6;
@@ -82,7 +86,7 @@ void MacroPanel::paint (juce::Graphics& g)
 void MacroPanel::resized()
 {
     auto r = getLocalBounds().reduced (16, 10);
-    heading.setBounds (r.removeFromTop (16));
+    heading.setBounds (r.removeFromTop (16).withTrimmedLeft (12));
     r.removeFromBottom (56);
     sub.setBounds (r.removeFromBottom (20));
     r.removeFromBottom (30); // captions

@@ -5,25 +5,22 @@ namespace vocalyst::ui
 
 PresetBrowserPanel::PresetBrowserPanel (VocalystProcessor& p) : processor (p)
 {
-    for (auto* b : { &catMain, &catAdlib, &catUser }) addAndMakeVisible (b);
+    for (auto* b : { &catMain, &catAdlib, &catUser }) { b->getProperties().set ("segment", true); addAndMakeVisible (b); }
     catMain.onClick  = [this] { setCategory (MainVocal); };
     catAdlib.onClick = [this] { setCategory (Adlib); };
     catUser.onClick  = [this] { setCategory (User); };
 
     addAndMakeVisible (saveBtn); addAndMakeVisible (deleteBtn); addAndMakeVisible (folderBtn); addAndMakeVisible (newBtn);
-    newBtn.setColour (juce::TextButton::buttonColourId, colours::accent2().withAlpha (0.25f));
+    newBtn.getProperties().set ("primary", true);
     newBtn.onClick = [this] { const int i = presets::indexOf ("Init - Empty"); if (i >= 0) { processor.loadFactoryPreset (i); setCategory (MainVocal); } };
     saveBtn.onClick = [this] { saveUserPreset(); };
     deleteBtn.onClick = [this] { deleteUserPreset(); };
     folderBtn.onClick = [] { sharedkey::presetsDirectory().revealToUser(); };
 
-    title.setFont (font (13.f, true));
-    title.setColour (juce::Label::textColourId, colours::textDim());
     addAndMakeVisible (title);
-    description.setFont (font (12.f));
-    description.setColour (juce::Label::textColourId, colours::textDim());
     description.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (description);
+    lookAndFeelChanged();
 
     genreBox.setModel (&genreModel);
     genreBox.setRowHeight (30);
@@ -39,6 +36,17 @@ PresetBrowserPanel::PresetBrowserPanel (VocalystProcessor& p) : processor (p)
 }
 
 PresetBrowserPanel::~PresetBrowserPanel() { processor.removeVocalystListener (this); }
+
+void PresetBrowserPanel::lookAndFeelChanged()
+{
+    auto& t = theme();
+    title.setFont (fontLabel (10.5f));
+    title.setColour (juce::Label::textColourId, t.dim);
+    description.setFont (font (12.f));
+    description.setColour (juce::Label::textColourId, t.dim);
+    genreBox.repaint(); presetBox.repaint();
+    repaint();
+}
 
 void PresetBrowserPanel::refreshUserPresets()
 {
@@ -152,53 +160,72 @@ void PresetBrowserPanel::deleteUserPreset()
 void PresetBrowserPanel::GenreModel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected)
 {
     if (row < 0 || row >= owner.genreList.size()) return;
-    auto r = juce::Rectangle<int> (0, 0, w, h).reduced (4, 2);
-    if (selected) { g.setColour (colours::accent().withAlpha (0.25f)); g.fillRoundedRectangle (r.toFloat(), 6.f); }
-    g.setColour (selected ? colours::text() : colours::textDim());
+    auto& t = theme();
+    auto r = juce::Rectangle<int> (0, 0, w, h).reduced (6, 2);
+    const float rad = juce::jmin (t.pillRadius, (float) r.getHeight() * 0.5f);
+    if (selected) { g.setColour (t.accent); g.fillRoundedRectangle (r.toFloat(), rad); }
+    g.setColour (selected ? t.onAccent : t.dim);
     g.setFont (font (13.f, selected));
-    g.drawText (owner.genreList[row], r.reduced (10, 0), juce::Justification::centredLeft);
+    g.drawText (owner.genreList[row], r.reduced (12, 0), juce::Justification::centredLeft);
 }
 
 void PresetBrowserPanel::PresetModel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected)
 {
     if (row < 0 || row >= (int) owner.visible.size()) return;
+    auto& t = theme();
     auto& p = *owner.visible[(size_t) row];
-    auto r = juce::Rectangle<int> (0, 0, w, h).reduced (4, 2);
-    g.setColour (selected ? colours::accent().withAlpha (0.3f) : colours::panelLight());
-    g.fillRoundedRectangle (r.toFloat(), 6.f);
-    if (selected) { g.setColour (colours::accent()); g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 6.f, 1.f); }
-    auto inner = r.reduced (12, 4);
-    g.setColour (colours::text());
+    auto r = juce::Rectangle<int> (0, 0, w, h).reduced (6, 2);
+    const float rad = juce::jmin (t.tileRadius, 10.f);
+    if (t.metal && ! selected)
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe9ebee), 0.f, (float) r.getY(), juce::Colour (0xffd3d6da), 0.f, (float) r.getBottom(), false));
+        g.fillRoundedRectangle (r.toFloat(), rad);
+        g.setColour (juce::Colours::black.withAlpha (0.3f));
+        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), rad, 1.f);
+    }
+    else
+    {
+        g.setColour (selected ? t.accent : t.surface2);
+        g.fillRoundedRectangle (r.toFloat(), rad);
+        if (! selected && t.light) { g.setColour (t.border); g.drawRoundedRectangle (r.toFloat().reduced (0.5f), rad, 1.f); }
+    }
+    const juce::Colour main = selected ? t.onAccent : t.text, dim = selected ? t.onAccent.withAlpha (0.75f) : t.dim;
+    auto inner = r.reduced (14, 4);
+    g.setColour (main);
     g.setFont (font (13.5f, true));
     g.drawText (p.name, inner.removeFromTop (inner.getHeight() / 2 + 2), juce::Justification::centredLeft);
-    g.setColour (colours::textDim());
+    g.setColour (dim);
     g.setFont (font (11.5f));
     juce::String sub = p.description;
     if (p.author.isNotEmpty() && p.author != "Vocalyst") sub = "by " + p.author + "  -  " + sub;
-    g.drawText (sub, inner, juce::Justification::centredLeft);
+    g.drawText (sub, inner.withTrimmedRight (70), juce::Justification::centredLeft);
     // chain length chip
-    g.setColour (colours::outline());
-    auto chip = r.removeFromRight (64).reduced (6, 10);
-    g.fillRoundedRectangle (chip.toFloat(), 4.f);
-    g.setColour (colours::textDim());
-    g.setFont (font (10.5f, true));
+    auto chip = r.removeFromRight (66).reduced (8, 11);
+    g.setColour (selected ? t.onAccent.withAlpha (0.18f) : (t.metal ? juce::Colours::black.withAlpha (0.12f) : t.border));
+    g.fillRoundedRectangle (chip.toFloat(), (float) chip.getHeight() * 0.5f);
+    g.setColour (dim);
+    g.setFont (fontLabel (10.f));
     g.drawText (juce::String ((int) p.chain.size()) + " FX", chip, juce::Justification::centred);
 }
 
 void PresetBrowserPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::bg());
+    // cards behind the two lists; the window chassis shows through everywhere else
+    drawSegmentTrack (g, catTrack.toFloat());
+    drawPanel (g, genreBox.getBounds().toFloat().expanded (4.f, 6.f));
+    drawPanel (g, title.getBounds().getUnion (presetBox.getBounds()).toFloat().expanded (4.f, 6.f));
 }
 
 void PresetBrowserPanel::resized()
 {
     auto r = getLocalBounds().reduced (14, 10);
     auto top = r.removeFromTop (30);
-    auto cats = top.removeFromLeft (330);
+    catTrack = top.removeFromLeft (330);
+    auto cats = catTrack.reduced (3, 3);
     const int cw = cats.getWidth() / 3;
-    catMain.setBounds (cats.removeFromLeft (cw).reduced (2, 0));
-    catAdlib.setBounds (cats.removeFromLeft (cw).reduced (2, 0));
-    catUser.setBounds (cats.reduced (2, 0));
+    catMain.setBounds (cats.removeFromLeft (cw));
+    catAdlib.setBounds (cats.removeFromLeft (cw));
+    catUser.setBounds (cats);
     folderBtn.setBounds (top.removeFromRight (110));
     top.removeFromRight (6);
     deleteBtn.setBounds (top.removeFromRight (80));
@@ -210,10 +237,12 @@ void PresetBrowserPanel::resized()
     auto bottom = r.removeFromBottom (22);
     description.setBounds (bottom);
     r.removeFromBottom (4);
-    auto left = r.removeFromLeft (150);
+    r.reduce (0, 6);
+    auto left = r.removeFromLeft (160).reduced (4, 0);
     genreBox.setBounds (left);
-    r.removeFromLeft (10);
-    title.setBounds (r.removeFromTop (20));
+    r.removeFromLeft (14);
+    r.reduce (4, 0);
+    title.setBounds (r.removeFromTop (24).withTrimmedLeft (14));
     presetBox.setBounds (r);
 }
 

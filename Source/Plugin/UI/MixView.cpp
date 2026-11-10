@@ -6,12 +6,9 @@ namespace vocalyst::ui
 MixView::MixView (VocalystProcessor& p) : processor (p), chain (p), modulePanel (p), macros (p), meterStrip (p)
 {
     addChildComponent (meterStrip);
-    addAndMakeVisible (modeSimple);
-    addAndMakeVisible (modeAdvanced);
+    for (auto* b : { &modeSimple, &modeAdvanced }) { b->getProperties().set ("segment", true); addAndMakeVisible (b); }
     modeSimple.onClick   = [this] { processor.setSimpleMode (true);  refreshMode(); };
     modeAdvanced.onClick = [this] { processor.setSimpleMode (false); refreshMode(); };
-    modeLabel.setFont (font (11.f, true));
-    modeLabel.setColour (juce::Label::textColourId, colours::textDim());
     addAndMakeVisible (modeLabel);
     addAndMakeVisible (chain);
     addAndMakeVisible (modulePanel);
@@ -20,7 +17,15 @@ MixView::MixView (VocalystProcessor& p) : processor (p), chain (p), modulePanel 
     const int sel = (int) processor.getUiProperty ("selectedModule", -1);
     if (sel >= 0 && sel < kNumModules && processor.isInChain ((ModuleId) sel)) { chain.setSelected ((ModuleId) sel); modulePanel.setModule ((ModuleId) sel); }
     else modulePanel.setModule (chain.getSelected());
+    lookAndFeelChanged();
     refreshMode();
+}
+
+void MixView::lookAndFeelChanged()
+{
+    modeLabel.setFont (fontLabel (10.5f));
+    modeLabel.setColour (juce::Label::textColourId, theme().dim);
+    repaint();
 }
 
 void MixView::setMetersVisible (bool on)
@@ -28,6 +33,7 @@ void MixView::setMetersVisible (bool on)
     metersVisible = on;
     meterStrip.setVisible (on);
     resized();
+    repaint();
 }
 
 void MixView::refreshMode()
@@ -39,27 +45,34 @@ void MixView::refreshMode()
     macros.setVisible (simple);
     chain.setVisible (! simple);
     modulePanel.setVisible (! simple);
+    repaint();
 }
 
 void MixView::resized()
 {
     auto r = getLocalBounds().reduced (14, 10);
     auto top = r.removeFromTop (28);
-    modeAdvanced.setBounds (top.removeFromRight (96));
-    top.removeFromRight (4);
-    modeSimple.setBounds (top.removeFromRight (80));
+    modeTrack = top.removeFromRight (190);
+    auto seg = modeTrack.reduced (3, 3);
+    modeSimple.setBounds (seg.removeFromLeft (seg.getWidth() * 42 / 100));
+    modeAdvanced.setBounds (seg);
     modeLabel.setBounds (top);
     r.removeFromTop (8);
     if (metersVisible) { meterStrip.setBounds (r.removeFromBottom (168)); r.removeFromBottom (8); }
     macros.setBounds (r);
-    chain.setBounds (r.removeFromTop (ChainStrip::tileH + 32));
+    chain.setBounds (r.removeFromTop (ChainStrip::stripH));
     r.removeFromTop (10);
     modulePanel.setBounds (r);
 }
 
 void MixView::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::bg());
+    // cards behind the child panels (drawn here so their shadows are not clipped by the children)
+    drawSegmentTrack (g, modeTrack.toFloat());
+    const juce::Component* panels[] = { &chain, &modulePanel, &macros };
+    for (auto* c : panels)
+        if (c->isVisible()) drawPanel (g, c->getBounds().toFloat(), true);
+    if (meterStrip.isVisible()) drawPanel (g, meterStrip.getBounds().toFloat());
 }
 
 } // namespace vocalyst::ui

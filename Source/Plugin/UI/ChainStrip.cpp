@@ -14,8 +14,8 @@ public:
         if (auto* param = processor.apvts.getParameter (enableId (id)))
             powerAtt = std::make_unique<juce::ButtonParameterAttachment> (*param, power);
         power.onStateChange = [this] { repaint(); };
-        remove.setButtonText ("x");
-        remove.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+        remove.setButtonText (juce::String::fromUTF8 ("\xc3\x97"));
+        remove.getProperties().set ("ghost", true);
         remove.onClick = [this] { processor.removeModule (id); };
         addAndMakeVisible (remove);
         setTooltip (spec.description);
@@ -27,23 +27,42 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        auto& t = theme();
         auto& spec = moduleSpec (id);
         auto r = getLocalBounds().toFloat().reduced (1.f);
-        const auto cat = categoryColour (spec.category);
+        const auto cat = categoryAccent (spec.category);
         const bool on = power.getToggleState();
-        g.setColour (sel ? colours::panelLight().brighter (0.08f) : colours::panelLight());
-        g.fillRoundedRectangle (r, 8.f);
-        g.setColour (sel ? colours::accent() : (dragged ? colours::accent2() : colours::outline()));
-        g.drawRoundedRectangle (r, 8.f, sel || dragged ? 1.5f : 1.f);
+        const float rad = t.tileRadius;
+        if (t.metal)
+        {
+            // raised plate with a lit top edge
+            g.setGradientFill (juce::ColourGradient (sel ? juce::Colour (0xfff2f3f5) : juce::Colour (0xffe6e8eb), 0.f, r.getY(),
+                                                     sel ? juce::Colour (0xffd6d9dd) : juce::Colour (0xffc9cdd2), 0.f, r.getBottom(), false));
+            g.fillRoundedRectangle (r, rad);
+            g.setColour (juce::Colours::white.withAlpha (0.8f));
+            g.drawHorizontalLine ((int) r.getY() + 1, r.getX() + rad, r.getRight() - rad);
+            g.setColour (sel ? juce::Colour (0xff1b1e22) : (dragged ? t.accent2 : juce::Colours::black.withAlpha (0.45f)));
+            g.drawRoundedRectangle (r, rad, sel || dragged ? 1.5f : 1.f);
+        }
+        else
+        {
+            g.setColour (sel ? t.surface2 : t.tile);
+            g.fillRoundedRectangle (r, rad);
+            g.setColour (sel ? t.accent : (dragged ? t.accent2 : t.border));
+            g.drawRoundedRectangle (r, rad, sel || dragged ? 1.5f : 1.f);
+        }
         // category stripe
         g.setColour (on ? cat : cat.withAlpha (0.3f));
         g.fillRoundedRectangle (r.getX() + 10.f, r.getBottom() - 8.f, r.getWidth() - 20.f, 3.f, 1.5f);
-        // name
-        g.setColour (on ? colours::text() : colours::textDim());
+        // name (engraved on metal)
+        auto nameArea = getLocalBounds().reduced (8, 0).withTrimmedTop (26).withTrimmedBottom (14);
+        const juce::String name (spec.name);
         g.setFont (font (13.f, true));
-        g.drawFittedText (spec.name, getLocalBounds().reduced (8, 0).withTrimmedTop (26).withTrimmedBottom (14), juce::Justification::centred, 2);
+        if (t.metal) { g.setColour (juce::Colours::white.withAlpha (0.65f)); g.drawFittedText (name, nameArea.translated (0, 1), juce::Justification::centred, 2); }
+        g.setColour (on ? t.text : t.dim);
+        g.drawFittedText (name, nameArea, juce::Justification::centred, 2);
         // drag handle dots
-        g.setColour (colours::outline().brighter (0.3f));
+        g.setColour (t.dim.withAlpha (0.55f));
         for (int i = 0; i < 3; ++i) g.fillEllipse ((float) getWidth() * 0.5f - 7.f + (float) i * 6.f, 10.f, 3.f, 3.f);
     }
 
@@ -78,7 +97,7 @@ ChainStrip::ChainStrip (VocalystProcessor& p) : processor (p)
     viewport.setViewedComponent (&container, false);
     viewport.setScrollBarsShown (false, true, false, true);
     addAndMakeVisible (viewport);
-    addBtn.setColour (juce::TextButton::buttonColourId, colours::accent().withAlpha (0.25f));
+    addBtn.getProperties().set ("primary", true);
     addBtn.onClick = [this] { showAddMenu(); };
     container.addAndMakeVisible (addBtn);
     processor.addVocalystListener (this);
@@ -200,18 +219,13 @@ void ChainStrip::showAddMenu()
 
 void ChainStrip::paint (juce::Graphics& g)
 {
-    g.setColour (colours::panel());
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.f);
-    g.setColour (colours::outline());
-    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 10.f, 1.f);
-    g.setColour (colours::textDim());
-    g.setFont (font (10.5f, true));
-    g.drawText ("SIGNAL CHAIN  -  drag tiles to re-order, click to edit", 14, 4, 400, 14, juce::Justification::centredLeft);
+    // the MIX page draws the card behind this strip
+    drawSectionLabel (g, "Signal chain  -  drag tiles to re-order, click to edit", juce::Rectangle<int> (28, 7, 500, 14));
 }
 
 void ChainStrip::resized()
 {
-    viewport.setBounds (getLocalBounds().reduced (10, 0).withTrimmedTop (20).withTrimmedBottom (4));
+    viewport.setBounds (getLocalBounds().reduced (20, 0).withTrimmedTop (24).withTrimmedBottom (18));
     layoutTiles (false);
 }
 

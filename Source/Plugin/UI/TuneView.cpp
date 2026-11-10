@@ -5,27 +5,60 @@ namespace vocalyst::ui
 
 void NoteKey::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
+    auto& t = theme();
     auto r = getLocalBounds().toFloat().reduced (1.f);
     const bool on = getToggleState();
-    juce::Colour base = isBlack ? juce::Colour (0xff1a1a22) : juce::Colour (0xffe8e8ee);
-    if (on) base = isBlack ? colours::accent().darker (0.35f) : colours::accent();
-    if (highlighted) base = base.brighter (0.1f);
-    g.setColour (base);
+    juce::Colour base, edge, text;
+    if (isBlack)
+    {
+        base = t.metal ? juce::Colour (0xff23262a) : (t.light ? juce::Colour (0xff1a1a22) : juce::Colour (0xff111114));
+        edge = juce::Colours::black.withAlpha (0.6f);
+        text = juce::Colours::white.withAlpha (0.7f);
+    }
+    else
+    {
+        base = t.metal ? juce::Colour (0xffeef0f2) : (t.light ? juce::Colours::white : juce::Colour (0xffd8d8de));
+        edge = t.metal ? juce::Colours::black.withAlpha (0.4f) : (t.light ? t.border : juce::Colour (0xff0f1012));
+        text = t.light ? juce::Colour (0xff55555f) : juce::Colour (0xff2a2a30);
+    }
+    if (on)
+    {
+        base = isBlack ? t.accent2.darker (0.3f) : t.accent2;
+        edge = t.accent2.darker (0.25f);
+        text = juce::Colours::white;
+    }
+    if (highlighted) base = base.brighter (0.08f);
+    if (t.metal && ! isBlack && ! on)
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white, 0.f, r.getY(), base, 0.f, r.getBottom(), false));
+    else
+        g.setColour (base);
     g.fillRoundedRectangle (r, 4.f);
-    g.setColour (on ? colours::accent().brighter (0.3f) : colours::outline());
+    g.setColour (edge);
     g.drawRoundedRectangle (r, 4.f, 1.f);
-    g.setColour (on ? juce::Colours::white : (isBlack ? colours::textDim() : juce::Colour (0xff55555f)));
+    g.setColour (text);
     g.setFont (font (isBlack ? 10.f : 12.f, true));
     g.drawText (getName(), r.withTrimmedTop (r.getHeight() * 0.55f), juce::Justification::centred);
 }
 
 void PitchGraph::paint (juce::Graphics& g)
 {
-    auto area = getLocalBounds().toFloat();
-    g.setColour (colours::bg());
-    g.fillRoundedRectangle (area, 8.f);
-    g.setColour (colours::outline());
-    g.drawRoundedRectangle (area.reduced (0.5f), 8.f, 1.f);
+    auto& t = theme();
+    const bool lcd = t.metal;
+    auto area = getLocalBounds().toFloat().reduced (10.f);   // the TUNE page draws the card around this
+    if (lcd) drawLcdBox (g, area);
+    else
+    {
+        g.setColour (t.bg);
+        g.fillRoundedRectangle (area, 10.f);
+        g.setColour (t.border);
+        g.drawRoundedRectangle (area.reduced (0.5f), 10.f, 1.f);
+    }
+    const juce::Colour lineOn  = lcd ? juce::Colours::white.withAlpha (0.22f) : t.dim.withAlpha (0.45f);
+    const juce::Colour lineOff = lcd ? juce::Colours::white.withAlpha (0.07f) : t.border;
+    const juce::Colour textOn  = lcd ? lcdTextColour().withAlpha (0.9f) : t.text.withAlpha (0.8f);
+    const juce::Colour textOff = lcd ? juce::Colours::white.withAlpha (0.35f) : t.dim.withAlpha (0.5f);
+    const juce::Colour inCol   = lcd ? juce::Colours::white.withAlpha (0.45f) : t.dim.withAlpha (0.8f);
+    const juce::Colour outCol  = lcd ? lcdTextColour() : t.accent2;
 
     auto& trace = processor.pitchTrace();
     const int head = trace.head.load();
@@ -50,9 +83,9 @@ void PitchGraph::paint (juce::Graphics& g)
         const bool allowed = (mask >> ((m % 12 + 12) % 12)) & 1;
         const float y = yFor ((float) m);
         if (y < area.getY() + 4.f || y > area.getBottom() - 4.f) continue;
-        g.setColour (allowed ? colours::outline().brighter (0.25f) : colours::outline().withAlpha (0.35f));
+        g.setColour (allowed ? lineOn : lineOff);
         g.drawHorizontalLine ((int) y, area.getX() + 6.f, area.getRight() - 44.f);
-        g.setColour (allowed ? colours::text().withAlpha (0.8f) : colours::textDim().withAlpha (0.5f));
+        g.setColour (allowed ? textOn : textOff);
         g.drawText (scales::keyNames()[(m % 12 + 12) % 12] + juce::String (m / 12 - 1), (int) area.getRight() - 40, (int) y - 7, 36, 14, juce::Justification::centredLeft);
     }
 
@@ -68,9 +101,9 @@ void PitchGraph::paint (juce::Graphics& g)
         if (vi > 0.f) { if (inOpen) inPath.lineTo (x, yFor (vi)); else { inPath.startNewSubPath (x, yFor (vi)); inOpen = true; } } else inOpen = false;
         if (vo > 0.f) { if (outOpen) outPath.lineTo (x, yFor (vo)); else { outPath.startNewSubPath (x, yFor (vo)); outOpen = true; } } else outOpen = false;
     }
-    g.setColour (colours::textDim().withAlpha (0.8f));
+    g.setColour (inCol);
     g.strokePath (inPath, juce::PathStrokeType (1.4f));
-    g.setColour (colours::accent2());
+    g.setColour (outCol);
     g.strokePath (outPath, juce::PathStrokeType (2.0f));
 
     // readout
@@ -84,9 +117,9 @@ void PitchGraph::paint (juce::Graphics& g)
         text = "IN  " + scales::keyNames()[(ni % 12 + 12) % 12] + juce::String (ni / 12 - 1) + " " + (cents >= 0 ? "+" : "") + juce::String (cents) + " ct"
              + "     OUT  " + scales::keyNames()[(no % 12 + 12) % 12] + juce::String (no / 12 - 1) + "  (" + juce::String (trace.inHz.load(), 1) + " Hz in)";
     }
-    g.setColour (colours::panel().withAlpha (0.85f));
+    g.setColour (lcd ? juce::Colours::black.withAlpha (0.35f) : t.surface.withAlpha (0.9f));
     g.fillRoundedRectangle (area.getX() + 8.f, area.getY() + 8.f, 360.f, 20.f, 5.f);
-    g.setColour (colours::text());
+    g.setColour (lcd ? lcdTextColour() : t.text);
     g.setFont (font (12.f, true));
     g.drawText (text, (int) area.getX() + 16, (int) area.getY() + 8, 350, 20, juce::Justification::centredLeft);
 }
@@ -95,20 +128,11 @@ void PitchGraph::paint (juce::Graphics& g)
 TuneView::TuneView (VocalystProcessor& p) : processor (p), graph (p)
 {
     title.setText ("TUNE", juce::dontSendNotification);
-    title.setFont (font (11.f, true));
-    title.setColour (juce::Label::textColourId, colours::textDim());
     addAndMakeVisible (title);
     hint.setText ("Pick the song key (or pull it from Vocalyst Auto Key), click keys to allow or forbid notes, then set how hard it corrects.", juce::dontSendNotification);
-    hint.setFont (font (12.f));
-    hint.setColour (juce::Label::textColourId, colours::textDim());
     addAndMakeVisible (hint);
 
-    for (auto* l : { &keyLabel, &scaleLabel, &rangeLabel })
-    {
-        l->setFont (font (10.5f, true));
-        l->setColour (juce::Label::textColourId, colours::textDim());
-        addAndMakeVisible (l);
-    }
+    for (auto* l : { &keyLabel, &scaleLabel, &rangeLabel }) addAndMakeVisible (l);
     keyLabel.setText ("KEY", juce::dontSendNotification);
     scaleLabel.setText ("SCALE", juce::dontSendNotification);
     rangeLabel.setText ("VOICE RANGE", juce::dontSendNotification);
@@ -143,12 +167,10 @@ TuneView::TuneView (VocalystProcessor& p) : processor (p), graph (p)
     tightBtn.onClick   = [this] { applyQuick (20.f, 0.f, 0.f); };
     hardBtn.onClick    = [this] { applyQuick (0.f, 0.f, 0.f); };
 
-    addBtn.setColour (juce::TextButton::buttonColourId, colours::accent());
+    addBtn.getProperties().set ("primary", true);
     addBtn.onClick = [this] { auto order = processor.getChainOrder(); processor.addModule (ModuleId::Tune, order.empty() ? -1 : juce::jmin (1, (int) order.size())); };
     addAndMakeVisible (addBtn);
     notInChain.setText ("Tune is not in the signal chain yet.", juce::dontSendNotification);
-    notInChain.setFont (font (12.5f, true));
-    notInChain.setColour (juce::Label::textColourId, colours::danger());
     addAndMakeVisible (notInChain);
 
     power.setClickingTogglesState (true);
@@ -159,16 +181,35 @@ TuneView::TuneView (VocalystProcessor& p) : processor (p), graph (p)
     for (const char* key : { "amount", "speed", "humanize", "flex", "vibrato", "transpose" })
     {
         auto* spec = findParam (ModuleId::Tune, key);
-        auto knob = std::make_unique<Knob> (spec != nullptr ? spec->name : key, processor.apvts.getParameter (paramId (ModuleId::Tune, key)), categoryColour (ModuleCategory::Clean));
+        auto knob = std::make_unique<Knob> (spec != nullptr ? spec->name : key, processor.apvts.getParameter (paramId (ModuleId::Tune, key)),
+                                            [] { return categoryAccent (ModuleCategory::Clean); });
         addAndMakeVisible (*knob);
         knobs.push_back (std::move (knob));
     }
     addAndMakeVisible (graph);
+    lookAndFeelChanged();
     processor.addVocalystListener (this);
     refresh();
 }
 
 TuneView::~TuneView() { processor.removeVocalystListener (this); }
+
+void TuneView::lookAndFeelChanged()
+{
+    auto& t = theme();
+    title.setFont (fontLabel (10.5f));
+    title.setColour (juce::Label::textColourId, t.dim);
+    hint.setFont (font (12.f));
+    hint.setColour (juce::Label::textColourId, t.dim);
+    for (auto* l : { &keyLabel, &scaleLabel, &rangeLabel })
+    {
+        l->setFont (fontLabel (10.5f));
+        l->setColour (juce::Label::textColourId, t.dim);
+    }
+    notInChain.setFont (font (12.5f, true));
+    notInChain.setColour (juce::Label::textColourId, t.danger);
+    repaint();
+}
 
 void TuneView::applyQuick (float speed, float humanize, float flex)
 {
@@ -186,28 +227,24 @@ void TuneView::refresh()
 
 void TuneView::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::bg());
+    auto& t = theme();
     auto r = getLocalBounds().reduced (14, 10);
     r.removeFromTop (44);
     auto left = r.removeFromLeft (330);
-    g.setColour (colours::panel());
-    g.fillRoundedRectangle (left.toFloat(), 10.f);
-    g.setColour (colours::outline());
-    g.drawRoundedRectangle (left.toFloat().reduced (0.5f), 10.f, 1.f);
+    drawPanel (g, left.toFloat(), true);
     r.removeFromLeft (10);
     auto right = r.removeFromRight (300);
-    g.setColour (colours::panel());
-    g.fillRoundedRectangle (right.toFloat(), 10.f);
-    g.setColour (colours::outline());
-    g.drawRoundedRectangle (right.toFloat().reduced (0.5f), 10.f, 1.f);
-    g.setColour (colours::textDim());
-    g.setFont (font (10.5f, true));
-    g.drawText ("NOTES VOCALYST MAY SNAP TO  -  click to toggle", left.reduced (16, 12).withTrimmedTop (106).removeFromTop (14), juce::Justification::centredLeft);
+    drawPanel (g, right.toFloat(), true);
+    r.removeFromRight (10);
+    drawSectionLabel (g, "Pitch  -  sung (grey) vs corrected", r.removeFromTop (18));
+    drawPanel (g, r.toFloat());
+
+    drawSectionLabel (g, "Notes Vocalyst may snap to  -  click to toggle", left.reduced (24, 14).withTrimmedTop (106).removeFromTop (14));
+    g.setColour (t.dim);
     g.setFont (font (11.f));
-    auto legend = left.reduced (16, 12).withTrimmedTop (290);
+    auto legend = left.reduced (24, 14).withTrimmedTop (290);
     g.drawFittedText ("NATURAL  slow retune, keeps vibrato and slides, forgives off notes.\nTIGHT  modern pop/R&B: quick, still human.\nHARD  instant snap, the classic hard-tuned effect.\n\nAmount  how far toward the note.   Retune Speed  how fast.\nHumanize  slows down on held notes.   Flex-Tune  leaves notes further than this alone.\nVibrato  scale the singer's own vibrato.   Transpose  shift the whole part.\nFollow MIDI  held MIDI notes become the allowed notes.", legend, juce::Justification::topLeft, 12);
-    g.drawText ("CORRECTION", right.reduced (16, 12).removeFromTop (14), juce::Justification::centredLeft);
-    g.drawText ("PITCH  -  sung (grey) vs corrected (cyan)", r.removeFromTop (14), juce::Justification::centredLeft);
+    drawSectionLabel (g, "Correction", right.reduced (24, 14).removeFromTop (14));
 }
 
 void TuneView::resized()
@@ -217,7 +254,7 @@ void TuneView::resized()
     title.setBounds (head.removeFromTop (16));
     hint.setBounds (head.removeFromTop (18));
 
-    auto left = r.removeFromLeft (330).reduced (16, 12);
+    auto left = r.removeFromLeft (330).reduced (24, 14);
     auto row = left.removeFromTop (18);
     keyLabel.setBounds (row.removeFromLeft (90)); row.removeFromLeft (8); scaleLabel.setBounds (row);
     row = left.removeFromTop (30);
@@ -245,7 +282,7 @@ void TuneView::resized()
     hardBtn.setBounds (row);
 
     r.removeFromLeft (10);
-    auto right = r.removeFromRight (300).reduced (16, 12);
+    auto right = r.removeFromRight (300).reduced (24, 14);
     right.removeFromTop (18);
     auto prow = right.removeFromTop (30);
     power.setBounds (prow.removeFromLeft (26).withSizeKeepingCentre (22, 22));

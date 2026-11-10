@@ -1,24 +1,56 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "../../Core/ModuleRegistry.h"
+#include <functional>
 
 namespace vocalyst::ui
 {
 
+//==============================================================================
+// Themes: one set of tokens, three skins. Everything in the UI reads colours through theme().
+enum class ThemeId : int { BrushedMetal = 0, White = 1, Dark = 2 };
+
+struct Theme
+{
+    ThemeId id = ThemeId::Dark;
+    juce::String name;
+    bool metal = false;      // brushed aluminium chassis, screws, engraved text, chrome knobs, LCD readouts
+    bool light = false;      // light surfaces (shadows and dims adapt)
+    float cardRadius = 12.f, pillRadius = 8.f, tileRadius = 10.f;
+
+    juce::Colour bg, header, surface, surface2, tile, border, text, dim;
+    juce::Colour accent, onAccent, accentSoft, accentLine, accent2;
+    juce::Colour on, arc, track, cap1, cap2, pointer;
+    juce::Colour meterLo, meterMid, meterHi, danger, ok;
+    juce::Colour cClean, cTone, cDyn, cColor, cMod, cSpace;
+};
+
+const Theme& theme();                       // active theme
+void setTheme (ThemeId id);                 // switch (UI must call sendLookAndFeelChange + repaint)
+ThemeId currentThemeId();
+juce::StringArray themeNames();
+const Theme& themeFor (ThemeId id);
+
+//==============================================================================
+// Colour tokens (kept as functions so existing code keeps working and follows the active theme)
 namespace colours
 {
-    inline juce::Colour bg()         { return juce::Colour (0xff0b0b10); }
-    inline juce::Colour panel()      { return juce::Colour (0xff14141b); }
-    inline juce::Colour panelLight() { return juce::Colour (0xff1d1d27); }
-    inline juce::Colour outline()    { return juce::Colour (0xff2a2a38); }
-    inline juce::Colour accent()     { return juce::Colour (0xff8b5cf6); }
-    inline juce::Colour accent2()    { return juce::Colour (0xff22d3ee); }
-    inline juce::Colour text()       { return juce::Colour (0xffededf2); }
-    inline juce::Colour textDim()    { return juce::Colour (0xff8a8a99); }
-    inline juce::Colour danger()     { return juce::Colour (0xfff43f5e); }
-    inline juce::Colour ok()         { return juce::Colour (0xff4ade80); }
+    inline juce::Colour bg()         { return theme().bg; }
+    inline juce::Colour panel()      { return theme().surface; }
+    inline juce::Colour panelLight() { return theme().surface2; }
+    inline juce::Colour outline()    { return theme().border; }
+    inline juce::Colour accent()     { return theme().accent; }
+    inline juce::Colour accent2()    { return theme().accent2; }
+    inline juce::Colour text()       { return theme().text; }
+    inline juce::Colour textDim()    { return theme().dim; }
+    inline juce::Colour danger()     { return theme().danger; }
+    inline juce::Colour ok()         { return theme().ok; }
 }
 
+juce::Colour categoryAccent (ModuleCategory c);   // category colour in the active theme
+
+//==============================================================================
 // Embedded Inter typeface (SIL OFL) so the UI looks identical on every platform.
 namespace fonts
 {
@@ -37,10 +69,28 @@ inline juce::Font fontBold (float height)   { return juce::Font (juce::FontOptio
 // Small uppercase label style used for section headings
 inline juce::Font fontLabel (float height)  { return fontMedium (height).withExtraKerningFactor (0.08f); }
 
+//==============================================================================
+// Shared drawing helpers used by every page
+void drawWindowBackground (juce::Graphics&, juce::Rectangle<int> bounds);                  // chassis / page background
+void drawBar (juce::Graphics&, juce::Rectangle<int> bounds, bool top);                      // header (top) / footer bar
+void drawPanel (juce::Graphics&, juce::Rectangle<float> bounds, bool screws = false);       // card (pages draw it behind child panels so shadows are not clipped)
+void drawSectionLabel (juce::Graphics&, const juce::String& text, juce::Rectangle<int> area,
+                       juce::Justification just = juce::Justification::centredLeft);
+void drawText (juce::Graphics&, const juce::String& text, juce::Rectangle<int> area, juce::Justification just,
+               juce::Colour colour, const juce::Font& f);                                   // engraved on metal
+void drawLogoMark (juce::Graphics&, juce::Rectangle<float> bounds);
+void drawLamp (juce::Graphics&, juce::Rectangle<float> bounds, bool on, juce::Colour colour);
+void drawLcdBox (juce::Graphics&, juce::Rectangle<float> bounds);                            // value readout background
+void drawSegmentTrack (juce::Graphics&, juce::Rectangle<float> bounds);                      // pill behind a group of "segment" buttons
+juce::Colour lcdTextColour();
+juce::Image brushedTexture();                                                                // cached grain image
+
+//==============================================================================
 class VocalystLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     VocalystLookAndFeel();
+    void applyTheme();   // re-read the active theme into LookAndFeel colours
 
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float startAngle, float endAngle, juce::Slider&) override;
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour& bg, bool highlighted, bool down) override;
@@ -49,30 +99,39 @@ public:
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override { return font (13.f); }
-    juce::Font getTextButtonFont (juce::TextButton&, int) override { return font (13.f, true); }
+    juce::Font getTextButtonFont (juce::TextButton& b, int) override { return font (b.getProperties()["segment"] ? 11.5f : 12.f, true); }
     juce::Font getPopupMenuFont() override { return font (14.f); }
     juce::Font getLabelFont (juce::Label& l) override { return l.getFont(); }
+    void drawLabel (juce::Graphics&, juce::Label&) override;
     void drawPopupMenuBackground (juce::Graphics&, int w, int h) override;
     juce::Label* createSliderTextBox (juce::Slider&) override;
     void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float min, float max, juce::Slider::SliderStyle, juce::Slider&) override;
     void drawScrollbar (juce::Graphics&, juce::ScrollBar&, int x, int y, int w, int h, bool vertical, int thumbStart, int thumbSize, bool mouseOver, bool down) override;
     int getDefaultScrollbarWidth() override { return 8; }
+    void drawTooltip (juce::Graphics&, const juce::String& text, int w, int h) override;
 };
 
+//==============================================================================
 // Rotary knob bound to a parameter, with a title above and value readout below.
 class Knob : public juce::Component
 {
 public:
-    Knob (const juce::String& title, juce::RangedAudioParameter* param, juce::Colour accent = colours::accent());
+    using AccentFn = std::function<juce::Colour()>;
+    Knob (const juce::String& title, juce::RangedAudioParameter* param, AccentFn accent = {});
     void resized() override;
-    void setAccent (juce::Colour c);
+    void lookAndFeelChanged() override;
+    void setAccent (AccentFn fn) { accentFn = std::move (fn); lookAndFeelChanged(); }
+    void setLargeTitle (bool large) { largeTitle = large; lookAndFeelChanged(); }
     juce::Slider slider;
     juce::Label  title;
 private:
+    juce::String titleText;
+    AccentFn accentFn;
+    bool largeTitle = false;
     std::unique_ptr<juce::SliderParameterAttachment> attachment;
 };
 
-// Flat text button with optional "active" highlight
+// Flat text button with an "active" highlight (tabs, segmented switches)
 class PillButton : public juce::TextButton
 {
 public:

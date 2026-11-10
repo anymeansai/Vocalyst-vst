@@ -22,13 +22,14 @@ public:
     void setMetersActive (bool on) { metersBtn.setActive (on); }
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
 private:
     void timerCallback() override;
     VocalystProcessor& processor;
     Knob inKnob, mixKnob, outKnob;
     LevelMeter inMeter, outMeter;
     juce::Label latencyLabel, hint, matchLabel;
-    PillButton bypassBtn { "BYPASS" }, matchBtn { "MATCH" }, metersBtn { "METERS" };
+    PillButton bypassBtn { "BYPASS" }, matchBtn { "GAIN MATCH" }, metersBtn { "METERS" };
     std::unique_ptr<juce::ButtonParameterAttachment> bypassAtt, matchAtt;
 };
 

@@ -5,52 +5,76 @@ namespace vocalyst::ui
 
 void LevelMeter::paint (juce::Graphics& g)
 {
+    auto& t = theme();
     auto r = getLocalBounds().toFloat();
     const float gap = 3.f;
     const float h = (r.getHeight() - gap) * 0.5f;
     for (int ch = 0; ch < 2; ++ch)
     {
         auto bar = juce::Rectangle<float> (r.getX(), r.getY() + (float) ch * (h + gap), r.getWidth(), h);
-        g.setColour (colours::bg());
-        g.fillRoundedRectangle (bar, 2.f);
         const float db = juce::Decibels::gainToDecibels (lv[ch], -60.f);
         const float frac = juce::jlimit (0.f, 1.f, (db + 60.f) / 60.f);
-        juce::ColourGradient grad (colours::ok(), bar.getX(), 0.f, colours::danger(), bar.getRight(), 0.f, false);
-        grad.addColour (0.8, colours::accent2());
+        if (t.metal)
+        {
+            // segmented LED ladder in a dark well
+            g.setColour (juce::Colour (0xff0c0e10));
+            g.fillRoundedRectangle (bar, 2.f);
+            const int segs = 24;
+            const float segW = bar.getWidth() / (float) segs;
+            for (int i = 0; i < segs; ++i)
+            {
+                const float f = (float) i / (float) segs;
+                juce::Colour c = f < 0.6f ? t.meterLo : (f < 0.85f ? t.meterMid : t.meterHi);
+                g.setColour (f < frac ? c : c.withAlpha (0.12f));
+                g.fillRect (bar.getX() + (float) i * segW + 1.f, bar.getY() + 1.5f, segW - 2.f, bar.getHeight() - 3.f);
+            }
+            continue;
+        }
+        g.setColour (t.surface2);
+        g.fillRoundedRectangle (bar, bar.getHeight() * 0.5f);
+        juce::ColourGradient grad (t.meterLo, bar.getX(), 0.f, t.meterHi, bar.getRight(), 0.f, false);
+        grad.addColour (0.7, t.meterMid);
         g.setGradientFill (grad);
-        g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * frac), 2.f);
+        g.fillRoundedRectangle (bar.withWidth (juce::jmax (bar.getHeight(), bar.getWidth() * frac)), bar.getHeight() * 0.5f);
     }
 }
 
 FooterBar::FooterBar (VocalystProcessor& p)
     : processor (p),
-      inKnob ("INPUT", p.apvts.getParameter (ids::inGain), colours::accent2()),
-      mixKnob ("MIX", p.apvts.getParameter (ids::mix)),
-      outKnob ("OUTPUT", p.apvts.getParameter (ids::outGain), colours::accent2())
+      inKnob ("Input", p.apvts.getParameter (ids::inGain)),
+      mixKnob ("Mix", p.apvts.getParameter (ids::mix)),
+      outKnob ("Output", p.apvts.getParameter (ids::outGain))
 {
     addAndMakeVisible (inKnob); addAndMakeVisible (mixKnob); addAndMakeVisible (outKnob);
     addAndMakeVisible (inMeter); addAndMakeVisible (outMeter);
-    latencyLabel.setFont (font (11.f));
-    latencyLabel.setColour (juce::Label::textColourId, colours::textDim());
     latencyLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (latencyLabel);
-    hint.setFont (font (11.f));
-    hint.setColour (juce::Label::textColourId, colours::textDim());
     hint.setJustificationType (juce::Justification::centred);
     hint.setText ("Raw to finished vocal in seconds. Pick a preset, set the key, press Analyze.", juce::dontSendNotification);
     addAndMakeVisible (hint);
     for (auto* b : { &bypassBtn, &matchBtn }) { b->setClickingTogglesState (true); addAndMakeVisible (b); }
-    bypassBtn.setColour (juce::TextButton::buttonOnColourId, colours::danger());
+    bypassBtn.setTooltip ("Hear the dry vocal (time-aligned with the processed signal)");
+    matchBtn.setTooltip ("Gain match: compare processed and dry at the same loudness");
+    metersBtn.setTooltip ("Show the spectrum analyzer and stereo width meters");
     if (auto* bp = processor.apvts.getParameter (ids::bypass)) bypassAtt = std::make_unique<juce::ButtonParameterAttachment> (*bp, bypassBtn);
     if (auto* mp = processor.apvts.getParameter (ids::match))  matchAtt  = std::make_unique<juce::ButtonParameterAttachment> (*mp, matchBtn);
     addAndMakeVisible (metersBtn);
     metersBtn.onClick = [this] { metersBtn.setActive (! metersBtn.isActive()); if (onMetersToggled) onMetersToggled (metersBtn.isActive()); };
-    matchLabel.setFont (font (10.5f));
-    matchLabel.setColour (juce::Label::textColourId, colours::textDim());
     matchLabel.setJustificationType (juce::Justification::centred);
     addAndMakeVisible (matchLabel);
+    lookAndFeelChanged();
     timerCallback();
     startTimerHz (30);
+}
+
+void FooterBar::lookAndFeelChanged()
+{
+    auto& t = theme();
+    latencyLabel.setFont (font (11.f)); latencyLabel.setColour (juce::Label::textColourId, t.dim);
+    hint.setFont (font (11.f)); hint.setColour (juce::Label::textColourId, t.dim);
+    matchLabel.setFont (font (10.f)); matchLabel.setColour (juce::Label::textColourId, t.dim);
+    bypassBtn.setColour (juce::TextButton::buttonOnColourId, t.danger);
+    repaint();
 }
 
 void FooterBar::timerCallback()
@@ -60,33 +84,31 @@ void FooterBar::timerCallback()
     const int lat = (int) processor.currentLatencySamples();
     latencyLabel.setText (lat > 0 ? "Latency " + juce::String (lat) + " smp" : "Zero latency", juce::dontSendNotification);
     const float mg = processor.matchGainDbNow();
-    matchLabel.setText (processor.isMatchOn() ? (mg >= 0.f ? "+" : "") + juce::String (mg, 1) + " dB" : "A/B at equal loudness", juce::dontSendNotification);
+    matchLabel.setText (processor.isMatchOn() ? "match " + juce::String (mg >= 0.f ? "+" : "") + juce::String (mg, 1) + " dB" : "A/B at equal loudness", juce::dontSendNotification);
 }
 
 void FooterBar::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::panel());
-    g.setColour (colours::outline());
-    g.drawLine (0.f, 0.5f, (float) getWidth(), 0.5f);
+    drawBar (g, getLocalBounds(), false);
 }
 
 void FooterBar::resized()
 {
     auto r = getLocalBounds().reduced (12, 4);
-    inKnob.setBounds (r.removeFromLeft (70));
+    inKnob.setBounds (r.removeFromLeft (66));
     inMeter.setBounds (r.removeFromLeft (110).reduced (6, 22));
-    r.removeFromLeft (10);
-    auto ctl = r.removeFromLeft (250);
-    auto row1 = ctl.removeFromTop (ctl.getHeight() / 2).reduced (0, 6);
-    bypassBtn.setBounds (row1.removeFromLeft (80)); row1.removeFromLeft (6);
-    matchBtn.setBounds (row1.removeFromLeft (76)); row1.removeFromLeft (6);
-    metersBtn.setBounds (row1.removeFromLeft (80));
-    matchLabel.setBounds (ctl.withTrimmedLeft (86).withWidth (76).reduced (0, 4));
+    r.removeFromLeft (8);
+    auto ctl = r.removeFromLeft (300);
+    auto row1 = ctl.removeFromTop (ctl.getHeight() / 2 + 2).reduced (0, 6);
+    bypassBtn.setBounds (row1.removeFromLeft (84)); row1.removeFromLeft (6);
+    matchBtn.setBounds (row1.removeFromLeft (112)); row1.removeFromLeft (6);
+    metersBtn.setBounds (row1.removeFromLeft (84));
+    matchLabel.setBounds (ctl.withTrimmedLeft (90).withWidth (112).reduced (0, 2));
     r.removeFromLeft (6);
-    latencyLabel.setBounds (r.removeFromRight (110));
+    latencyLabel.setBounds (r.removeFromRight (100));
     outMeter.setBounds (r.removeFromRight (110).reduced (6, 22));
-    outKnob.setBounds (r.removeFromRight (70));
-    mixKnob.setBounds (r.removeFromRight (70));
+    outKnob.setBounds (r.removeFromRight (66));
+    mixKnob.setBounds (r.removeFromRight (66));
     hint.setBounds (r);
 }
 

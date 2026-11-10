@@ -8,17 +8,19 @@ you point CMake at an AAX SDK.
 
 ## Screenshots
 
-| Simple mode | Advanced mode (chain editor) |
-| --- | --- |
-| ![Simple mode](docs/screenshots/vocalyst_mix_simple.png) | ![Advanced mode](docs/screenshots/vocalyst_mix_advanced.png) |
+Three switchable skins (Settings > Theme): **Brushed Metal**, **White** and **Dark**.
 
-| Tune page | Meters (spectrum + stereo width) |
-| --- | --- |
-| ![Tune](docs/screenshots/vocalyst_tune.png) | ![Meters](docs/screenshots/vocalyst_meters.png) |
-
-| Preset browser | Analyze | Vocalyst Auto Key |
+| Brushed Metal | White | Dark |
 | --- | --- | --- |
-| ![Presets](docs/screenshots/vocalyst_presets.png) | ![Analyze](docs/screenshots/vocalyst_analyze.png) | ![Auto Key](docs/screenshots/autokey.png) |
+| ![Brushed Metal](docs/screenshots/metal_mix_advanced.png) | ![White](docs/screenshots/white_mix_advanced.png) | ![Dark](docs/screenshots/dark_mix_advanced.png) |
+
+| Simple mode | Tune page | Meters (spectrum + stereo width) |
+| --- | --- | --- |
+| ![Simple mode](docs/screenshots/metal_mix_simple.png) | ![Tune](docs/screenshots/white_tune.png) | ![Meters](docs/screenshots/dark_mix_meters.png) |
+
+| Preset browser | Analyze | Settings | Vocalyst Auto Key |
+| --- | --- | --- | --- |
+| ![Presets](docs/screenshots/metal_presets.png) | ![Analyze](docs/screenshots/white_analyze.png) | ![Settings](docs/screenshots/dark_settings.png) | ![Auto Key](docs/screenshots/metal_autokey.png) |
 
 ## Features
 
@@ -29,7 +31,9 @@ you point CMake at an AAX SDK.
 - **Auto Key**: a chroma-based key finder inside Vocalyst (detect from the vocal itself) **and** the separate *Vocalyst Auto Key* plugin for the instrumental or master bus, linked to Vocalyst through a small shared file so the key follows automatically.
 - **Analyze**: measures the raw vocal while the song plays (noise floor, loudness percentiles, crest factor, plosives, sibilance level, long-term spectrum with tilt, resonances and harshness) and proposes Low Cut, Gate, De-Esser, Compressor/Glue and EQ settings with the reasoning for each, applied in one click.
 - **Meters**: toggleable strip with an input-vs-output spectrum analyzer and stereo width per band (8 bands, phase problems shown in red), plus input/output loudness.
-- **Loudness match and bypass**: A/B the processed vocal against the dry one at equal loudness; bypass keeps the dry signal time-aligned with the reported latency.
+- **Gain match and bypass**: BYPASS and GAIN MATCH sit in the footer of every page. Gain match A/Bs the processed vocal against the dry one at equal loudness (the applied gain is shown); bypass keeps the dry signal time-aligned with the reported latency.
+- **Three skins**: Brushed Metal (machined chassis, chrome knobs, LCD readouts), White (clean and bright) and Dark (the same layout in a dark room). Switch in Settings; the choice is saved per computer and shared by every Vocalyst window, including Auto Key.
+- **Settings** (gear button in the header): theme, interface size (90 to 150 %), page to open on, default Simple/Advanced mode, meters on open, gain match on open, Auto Key link on open, tooltips, shortcuts to the preset and community folders, and reset to defaults. Stored in `Vocalyst/settings.xml` in the app-data folder.
 - **Community tab**: a local shared-preset library (`Documents/Vocalyst/Community/*.vocalystpreset`) to share, import and load chains from other users. No online account needed.
 - **Key display**: key and scale selectors in the header, with 9 scales including chromatic, pentatonic and blues.
 

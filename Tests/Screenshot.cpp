@@ -1,10 +1,11 @@
-// Headless UI check: renders the Vocalyst editor (every tab / mode) and the Auto Key editor to PNG.
+// Headless UI check: renders the Vocalyst editor (every tab / mode, every theme) and the Auto Key editor to PNG.
 // Usage: VocalystScreenshot <output-dir>
 
 #include "../Source/Plugin/VocalystProcessor.h"
 #include "../Source/Plugin/VocalystEditor.h"
 #include "../Source/AutoKey/AutoKeyProcessor.h"
 #include "../Source/AutoKey/AutoKeyEditor.h"
+#include "../Source/Core/Settings.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 class ScreenshotApp : public juce::JUCEApplication
@@ -28,6 +29,11 @@ public:
         if (cmd.trim().isEmpty()) dir = juce::File::getCurrentWorkingDirectory();
         dir.createDirectory();
 
+        auto& settings = vocalyst::Settings::get();
+        const int savedTheme = settings.theme();
+        const float savedScale = settings.uiScale();
+        settings.setUiScale (1.f);
+
         vocalyst::VocalystProcessor proc;
         proc.prepareToPlay (44100.0, 512);
         // feed some audio so meters / analyzer / key detector have content
@@ -38,22 +44,6 @@ public:
             proc.processBlock (buf, midi);
         }
         proc.loadFactoryPreset (vocalyst::presets::indexOf ("Pop - Dry Intimate"));
-
-        auto window = std::make_unique<juce::DocumentWindow> ("Vocalyst", juce::Colours::black, 0);
-        auto* editor = new vocalyst::VocalystEditor (proc);
-        window->setContentOwned (editor, true);
-        window->setVisible (true);
-
-        proc.setSimpleMode (true);  editor->showTab (1); editor->setSimpleMode (true);  save (*editor, dir.getChildFile ("vocalyst_mix_simple.png"));
-        proc.setSimpleMode (false); editor->setSimpleMode (false);                    save (*editor, dir.getChildFile ("vocalyst_mix_advanced.png"));
-        proc.setUiProperty ("meters", true); editor->setMetersVisible (true);            save (*editor, dir.getChildFile ("vocalyst_meters.png"));
-        editor->setMetersVisible (false);
-        editor->showTab (0);  save (*editor, dir.getChildFile ("vocalyst_presets.png"));
-        editor->showTab (2);  save (*editor, dir.getChildFile ("vocalyst_community.png"));
-        editor->showTab (2);  save (*editor, dir.getChildFile ("vocalyst_tune.png"));
-        editor->showTab (1);  editor->openAnalyze(); save (*editor, dir.getChildFile ("vocalyst_analyze.png"));
-        window->clearContentComponent();
-        window.reset();
 
         vocalyst::AutoKeyProcessor ak;
         ak.prepareToPlay (44100.0, 512);
@@ -68,13 +58,41 @@ public:
             }
             ak.processBlock (buf, midi);
         }
-        auto akWindow = std::make_unique<juce::DocumentWindow> ("Auto Key", juce::Colours::black, 0);
-        auto* akEditor = new vocalyst::AutoKeyEditor (ak);
-        akWindow->setContentOwned (akEditor, true);
-        akWindow->setVisible (true);
-        save (*akEditor, dir.getChildFile ("autokey.png"));
-        akWindow->clearContentComponent();
-        akWindow.reset();
+
+        const char* themeNames[] = { "metal", "white", "dark" };
+        for (int th = 0; th < 3; ++th)
+        {
+            settings.setTheme (th);
+            const juce::String prefix = juce::String (themeNames[th]) + "_";
+
+            auto window = std::make_unique<juce::DocumentWindow> ("Vocalyst", juce::Colours::black, 0);
+            auto* editor = new vocalyst::VocalystEditor (proc);
+            window->setContentOwned (editor, true);
+            window->setVisible (true);
+
+            proc.setSimpleMode (true);  editor->showTab (1); editor->setSimpleMode (true);  save (*editor, dir.getChildFile (prefix + "mix_simple.png"));
+            proc.setSimpleMode (false); editor->setSimpleMode (false);                    save (*editor, dir.getChildFile (prefix + "mix_advanced.png"));
+            editor->setMetersVisible (true);                                                save (*editor, dir.getChildFile (prefix + "mix_meters.png"));
+            editor->setMetersVisible (false);
+            editor->showTab (0);  save (*editor, dir.getChildFile (prefix + "presets.png"));
+            editor->showTab (2);  save (*editor, dir.getChildFile (prefix + "tune.png"));
+            editor->showTab (3);  save (*editor, dir.getChildFile (prefix + "community.png"));
+            editor->showTab (1);  editor->openAnalyze();  save (*editor, dir.getChildFile (prefix + "analyze.png"));
+            editor->openSettings(); save (*editor, dir.getChildFile (prefix + "settings.png"));
+            window->clearContentComponent();
+            window.reset();
+
+            auto akWindow = std::make_unique<juce::DocumentWindow> ("Auto Key", juce::Colours::black, 0);
+            auto* akEditor = new vocalyst::AutoKeyEditor (ak);
+            akWindow->setContentOwned (akEditor, true);
+            akWindow->setVisible (true);
+            save (*akEditor, dir.getChildFile (prefix + "autokey.png"));
+            akWindow->clearContentComponent();
+            akWindow.reset();
+        }
+
+        settings.setTheme (savedTheme);
+        settings.setUiScale (savedScale);
         quit();
     }
 

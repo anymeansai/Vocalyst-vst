@@ -6,7 +6,7 @@ namespace vocalyst::ui
 AnalyzePanel::AnalyzePanel (VocalystProcessor& p) : processor (p)
 {
     for (auto* b : { &applyBtn, &resetBtn, &closeBtn }) addAndMakeVisible (b);
-    applyBtn.setColour (juce::TextButton::buttonColourId, colours::accent());
+    applyBtn.getProperties().set ("primary", true);
     applyBtn.onClick = [this] { processor.applySuggestions (suggestions); if (onClose) onClose(); };
     resetBtn.onClick = [this] { processor.analyzer().reset(); refresh(); };
     closeBtn.onClick = [this] { if (onClose) onClose(); };
@@ -35,25 +35,25 @@ void AnalyzePanel::refresh()
     repaint();
 }
 
+static juce::Rectangle<int> analyzeCard (juce::Rectangle<int> b)
+{
+    return b.withSizeKeepingCentre (juce::jmin (b.getWidth() - 40, 820), juce::jmin (b.getHeight() - 24, 540));
+}
+
 void AnalyzePanel::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::bg().withAlpha (0.82f));
-    auto card = getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth() - 40, 820), juce::jmin (getHeight() - 24, 540));
-    g.setColour (colours::panel());
-    g.fillRoundedRectangle (card.toFloat(), 12.f);
-    g.setColour (colours::accent());
-    g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 12.f, 1.f);
+    auto& t = theme();
+    g.fillAll ((t.light ? juce::Colours::white : juce::Colours::black).withAlpha (t.light ? 0.55f : 0.7f));
+    auto card = analyzeCard (getLocalBounds());
+    drawPanel (g, card.toFloat(), true);
 
     auto r = card.reduced (24, 18);
-    g.setColour (colours::text());
-    g.setFont (font (20.f, true));
-    g.drawText ("ANALYZE", r.removeFromTop (28), juce::Justification::centredLeft);
-    g.setColour (colours::textDim());
-    g.setFont (font (12.5f));
-    g.drawText ("Play the vocal. The analyzer measures the raw input while the song runs and proposes a starting mix, with the reasoning for each move.", r.removeFromTop (20), juce::Justification::centredLeft);
+    drawText (g, "ANALYZE", r.removeFromTop (28), juce::Justification::centredLeft, t.text, fontBold (20.f));
+    drawText (g, "Play the vocal. The analyzer measures the raw input while the song runs and proposes a starting mix, with the reasoning for each move.",
+              r.removeFromTop (20), juce::Justification::centredLeft, t.dim, font (12.5f));
     r.removeFromTop (10);
 
-    // stats grid
+    // stats grid (LCD readouts on metal, soft tiles otherwise)
     auto grid = r.removeFromTop (58);
     struct Cell { juce::String k, v; };
     std::vector<Cell> cells;
@@ -68,12 +68,25 @@ void AnalyzePanel::paint (juce::Graphics& g)
     for (auto& c : cells)
     {
         auto cell = grid.removeFromLeft (cw).reduced (3, 0);
-        g.setColour (colours::panelLight());
-        g.fillRoundedRectangle (cell.toFloat(), 6.f);
-        g.setColour (colours::textDim());
-        g.setFont (font (10.f, true));
-        g.drawText (c.k, cell.reduced (8, 6).removeFromTop (14), juce::Justification::centredLeft);
-        g.setColour (colours::text());
+        if (t.metal)
+        {
+            drawLcdBox (g, cell.toFloat());
+            g.setColour (juce::Colours::white.withAlpha (0.55f));
+            g.setFont (fontLabel (9.5f));
+            g.drawText (c.k, cell.reduced (8, 6).removeFromTop (14), juce::Justification::centredLeft);
+            g.setColour (lcdTextColour());
+        }
+        else
+        {
+            g.setColour (t.surface2);
+            g.fillRoundedRectangle (cell.toFloat(), 8.f);
+            g.setColour (t.border);
+            g.drawRoundedRectangle (cell.toFloat().reduced (0.5f), 8.f, 1.f);
+            g.setColour (t.dim);
+            g.setFont (fontLabel (9.5f));
+            g.drawText (c.k, cell.reduced (8, 6).removeFromTop (14), juce::Justification::centredLeft);
+            g.setColour (t.text);
+        }
         g.setFont (font (16.f, true));
         g.drawText (c.v, cell.reduced (8, 6).withTrimmedTop (16), juce::Justification::centredLeft);
     }
@@ -82,26 +95,24 @@ void AnalyzePanel::paint (juce::Graphics& g)
 
     if (! stats.valid)
     {
-        g.setColour (colours::accent2());
+        g.setColour (t.accent2);
         g.setFont (font (14.f));
         g.drawFittedText ("Listening... start playback so the singer is heard for at least a second.", r, juce::Justification::centred, 2);
         return;
     }
-    g.setColour (colours::textDim());
-    g.setFont (font (10.5f, true));
-    g.drawText ("SUGGESTIONS", r.removeFromTop (16), juce::Justification::centredLeft);
+    drawSectionLabel (g, "Suggestions", r.removeFromTop (16));
     for (auto& s : suggestions)
     {
         auto row = r.removeFromTop (50);
         if (row.getHeight() < 40) break;
-        g.setColour (colours::ok());
+        g.setColour (t.ok);
         g.fillEllipse (row.removeFromLeft (14).withHeight (18).withSizeKeepingCentre (8, 8).toFloat());
         row.removeFromLeft (8);
         auto titleArea = row.removeFromLeft (92);
-        g.setColour (colours::text());
+        g.setColour (t.text);
         g.setFont (font (12.5f, true));
         g.drawText (s.title, titleArea.withTrimmedTop (2), juce::Justification::topLeft);
-        g.setColour (colours::textDim());
+        g.setColour (t.dim);
         g.setFont (font (12.f));
         g.drawFittedText (s.text, row.reduced (0, 1), juce::Justification::topLeft, 3);
     }
@@ -109,7 +120,7 @@ void AnalyzePanel::paint (juce::Graphics& g)
 
 void AnalyzePanel::resized()
 {
-    auto card = getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth() - 40, 820), juce::jmin (getHeight() - 24, 540));
+    auto card = analyzeCard (getLocalBounds());
     auto row = card.reduced (24, 18).removeFromBottom (34);
     closeBtn.setBounds (row.removeFromRight (90));
     row.removeFromRight (8);

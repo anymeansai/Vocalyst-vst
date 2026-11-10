@@ -13,6 +13,7 @@ public:
     ~MacroPanel() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
 private:
     void chainChanged() override { repaint(); }
     VocalystProcessor& processor;

@@ -22,6 +22,7 @@ public:
     void resized() override;
 
     static constexpr int tileW = 104, tileH = 78, gap = 8;
+    static constexpr int stripH = tileH + 50;   // card height incl. label, scrollbar and padding
 
 private:
     class Tile;

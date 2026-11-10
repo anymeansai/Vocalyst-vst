@@ -333,19 +333,4 @@ const char* categoryName (ModuleCategory c)
     }
 }
 
-juce::Colour categoryColour (ModuleCategory c)
-{
-    switch (c)
-    {
-        case ModuleCategory::Clean:      return juce::Colour (0xff22d3ee);
-        case ModuleCategory::Dynamics:   return juce::Colour (0xfff59e0b);
-        case ModuleCategory::Tone:       return juce::Colour (0xff4ade80);
-        case ModuleCategory::Color:      return juce::Colour (0xfff43f5e);
-        case ModuleCategory::Modulation: return juce::Colour (0xffa78bfa);
-        case ModuleCategory::Space:      return juce::Colour (0xff60a5fa);
-        case ModuleCategory::NumCategories:
-        default:                         return juce::Colours::grey;
-    }
-}
-
 } // namespace vocalyst

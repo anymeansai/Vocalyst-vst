@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Vocalyst VERSION 1.1.0 LANGUAGES C CXX)
+project(Vocalyst VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,6 +60,7 @@ set(VOCALYST_CORE_SOURCES
     Source/DSP/PitchDetector.cpp
     Source/DSP/PitchShifter.cpp
     Source/DSP/Modules/ModuleFactory.cpp
+    Source/Core/Settings.cpp
 )
 
 # Embedded assets (Inter typeface, SIL OFL)
@@ -124,7 +125,8 @@ target_sources(Vocalyst PRIVATE
     Source/Plugin/UI/CommunityPanel.cpp
     Source/Plugin/UI/AnalyzePanel.cpp
     Source/Plugin/UI/MeterStrip.cpp
-    Source/Plugin/UI/TuneView.cpp)
+    Source/Plugin/UI/TuneView.cpp
+    Source/Plugin/UI/SettingsPanel.cpp)
 
 target_link_libraries(Vocalyst PRIVATE VocalystCore juce::juce_recommended_lto_flags)
 
@@ -176,7 +178,8 @@ if (VOCALYST_BUILD_TESTS)
         Source/Plugin/UI/CommunityPanel.cpp
         Source/Plugin/UI/AnalyzePanel.cpp
     Source/Plugin/UI/MeterStrip.cpp
-    Source/Plugin/UI/TuneView.cpp)
+    Source/Plugin/UI/TuneView.cpp
+    Source/Plugin/UI/SettingsPanel.cpp)
     target_compile_definitions(VocalystTests PRIVATE
         VOCALYST_STANDALONE_TEST=1
         JucePlugin_Name="Vocalyst"
@@ -185,7 +188,7 @@ if (VOCALYST_BUILD_TESTS)
         JucePlugin_IsMidiEffect=0
         JucePlugin_IsSynth=0
         JucePlugin_EditorRequiresKeyboardFocus=0
-        JucePlugin_VersionString="1.1.0")
+        JucePlugin_VersionString="1.2.0")
     target_link_libraries(VocalystTests PRIVATE VocalystCore)
     enable_testing()
     add_test(NAME VocalystTests COMMAND VocalystTests)
@@ -212,6 +215,7 @@ if (VOCALYST_BUILD_SCREENSHOT)
         Source/Plugin/UI/AnalyzePanel.cpp
         Source/Plugin/UI/MeterStrip.cpp
         Source/Plugin/UI/TuneView.cpp
+        Source/Plugin/UI/SettingsPanel.cpp
         Source/AutoKey/AutoKeyProcessor.cpp
         Source/AutoKey/AutoKeyEditor.cpp)
     target_compile_definitions(VocalystScreenshot PRIVATE
@@ -222,6 +226,6 @@ if (VOCALYST_BUILD_SCREENSHOT)
         JucePlugin_IsMidiEffect=0
         JucePlugin_IsSynth=0
         JucePlugin_EditorRequiresKeyboardFocus=0
-        JucePlugin_VersionString="1.1.0")
+        JucePlugin_VersionString="1.2.0")
     target_link_libraries(VocalystScreenshot PRIVATE VocalystCore)
 endif()

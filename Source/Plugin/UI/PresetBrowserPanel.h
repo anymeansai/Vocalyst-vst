@@ -13,6 +13,7 @@ public:
     ~PresetBrowserPanel() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
     void refreshUserPresets();
 
 private:
@@ -56,6 +57,7 @@ private:
     std::vector<juce::File> userFiles;
     std::vector<const Preset*> visible;
     std::vector<int> visibleUserIndex;    // index into userPresets for User category (-1 otherwise)
+    juce::Rectangle<int> catTrack;
     int category = MainVocal;
 };
 

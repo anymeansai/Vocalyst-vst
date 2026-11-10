@@ -9,22 +9,30 @@ CommunityPanel::CommunityPanel (VocalystProcessor& p) : processor (p)
     list.setRowHeight (48);
     addAndMakeVisible (list);
     for (auto* b : { &loadBtn, &shareBtn, &importBtn, &folderBtn, &refreshBtn }) addAndMakeVisible (b);
-    shareBtn.setColour (juce::TextButton::buttonColourId, colours::accent().withAlpha (0.3f));
+    shareBtn.getProperties().set ("primary", true);
     loadBtn.onClick = [this] { load (list.getSelectedRow()); };
     shareBtn.onClick = [this] { shareCurrent(); };
     importBtn.onClick = [this] { importFile(); };
     folderBtn.onClick = [] { sharedkey::communityDirectory().revealToUser(); };
     refreshBtn.onClick = [this] { refresh(); };
-    heading.setFont (font (11.f, true));
-    heading.setColour (juce::Label::textColourId, colours::textDim());
     addAndMakeVisible (heading);
-    info.setFont (font (12.f));
-    info.setColour (juce::Label::textColourId, colours::textDim());
     info.setJustificationType (juce::Justification::centredLeft);
+    lookAndFeelChanged();
     info.setText ("Community presets are .vocalystpreset files in " + sharedkey::communityDirectory().getFullPathName()
                   + ". Share yours, or drop files from other Vocalyst users there and press Refresh.", juce::dontSendNotification);
     addAndMakeVisible (info);
     refresh();
+}
+
+void CommunityPanel::lookAndFeelChanged()
+{
+    auto& t = theme();
+    heading.setFont (fontLabel (10.5f));
+    heading.setColour (juce::Label::textColourId, t.dim);
+    info.setFont (font (12.f));
+    info.setColour (juce::Label::textColourId, t.dim);
+    list.repaint();
+    repaint();
 }
 
 void CommunityPanel::refresh()
@@ -93,30 +101,44 @@ void CommunityPanel::importFile()
 void CommunityPanel::Model::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected)
 {
     if (row < 0 || row >= (int) owner.items.size()) return;
+    auto& t = theme();
     auto& it = owner.items[(size_t) row];
-    auto r = juce::Rectangle<int> (0, 0, w, h).reduced (4, 2);
-    g.setColour (selected ? colours::accent().withAlpha (0.3f) : colours::panelLight());
-    g.fillRoundedRectangle (r.toFloat(), 6.f);
-    auto inner = r.reduced (12, 4);
-    g.setColour (colours::text());
+    auto r = juce::Rectangle<int> (0, 0, w, h).reduced (6, 2);
+    const float rad = juce::jmin (t.tileRadius, 10.f);
+    if (t.metal && ! selected)
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe9ebee), 0.f, (float) r.getY(), juce::Colour (0xffd3d6da), 0.f, (float) r.getBottom(), false));
+        g.fillRoundedRectangle (r.toFloat(), rad);
+        g.setColour (juce::Colours::black.withAlpha (0.3f));
+        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), rad, 1.f);
+    }
+    else
+    {
+        g.setColour (selected ? t.accent : t.surface2);
+        g.fillRoundedRectangle (r.toFloat(), rad);
+        if (! selected && t.light) { g.setColour (t.border); g.drawRoundedRectangle (r.toFloat().reduced (0.5f), rad, 1.f); }
+    }
+    const juce::Colour main = selected ? t.onAccent : t.text, dim = selected ? t.onAccent.withAlpha (0.75f) : t.dim;
+    auto inner = r.reduced (14, 4);
+    g.setColour (main);
     g.setFont (font (13.5f, true));
     g.drawText (it.preset.name, inner.removeFromTop (inner.getHeight() / 2 + 2), juce::Justification::centredLeft);
-    g.setColour (colours::textDim());
+    g.setColour (dim);
     g.setFont (font (11.5f));
     juce::String sub = "by " + (it.preset.author.isNotEmpty() ? it.preset.author : "unknown");
     if (it.preset.genre.isNotEmpty()) sub += "  -  " + it.preset.genre;
     if (it.preset.description.isNotEmpty()) sub += "  -  " + it.preset.description;
-    g.drawText (sub, inner, juce::Justification::centredLeft);
+    g.drawText (sub, inner.withTrimmedRight (120), juce::Justification::centredLeft);
     g.setFont (font (10.5f));
-    g.drawText (it.file.getLastModificationTime().toString (true, false), r.removeFromRight (110).reduced (8, 0), juce::Justification::centredRight);
+    g.drawText (it.file.getLastModificationTime().toString (true, false), r.removeFromRight (120).reduced (10, 0), juce::Justification::centredRight);
 }
 
 void CommunityPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::bg());
+    drawPanel (g, list.getBounds().toFloat().expanded (4.f, 6.f));
     if (items.empty())
     {
-        g.setColour (colours::textDim());
+        g.setColour (theme().dim);
         g.setFont (font (14.f));
         g.drawFittedText ("No shared presets yet.\nPress SHARE CURRENT PRESET to publish your chain to the community folder,\nor IMPORT FILE to add a .vocalystpreset someone sent you.",
                           list.getBounds(), juce::Justification::centred, 4);
@@ -136,7 +158,7 @@ void CommunityPanel::resized()
     r.removeFromTop (8);
     info.setBounds (r.removeFromBottom (24));
     r.removeFromBottom (4);
-    list.setBounds (r);
+    list.setBounds (r.reduced (4, 6));
 }
 
 } // namespace vocalyst::ui
