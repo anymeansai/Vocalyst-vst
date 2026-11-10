@@ -36,7 +36,7 @@ private:
     // Everything lives in a content component so the whole UI can be scaled by the interface-size setting.
     struct Content : juce::Component
     {
-        void paint (juce::Graphics& g) override { ui::drawWindowBackground (g, getLocalBounds()); }
+        void paint (juce::Graphics& g) override { ui::drawWindowBackground (g, getLocalBounds(), 64, 72); }
     };
 
     // Declared first so the saved theme is active before any child component reads it.

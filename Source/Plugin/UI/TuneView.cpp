@@ -3,41 +3,52 @@
 namespace vocalyst::ui
 {
 
-void NoteKey::paintButton (juce::Graphics& g, bool highlighted, bool)
+void NoteKey::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     auto& t = theme();
     auto r = getLocalBounds().toFloat().reduced (1.f);
     const bool on = getToggleState();
-    juce::Colour base, edge, text;
+    const float rad = 4.f;
+    juce::Path shape; shape.addRoundedRectangle (r, rad);
+    // the key itself always looks like a key; the allowed state is a lit indicator near the bottom
     if (isBlack)
     {
-        base = t.metal ? juce::Colour (0xff23262a) : (t.light ? juce::Colour (0xff1a1a22) : juce::Colour (0xff111114));
-        edge = juce::Colours::black.withAlpha (0.6f);
-        text = juce::Colours::white.withAlpha (0.7f);
+        if (! t.metal) juce::DropShadow (juce::Colours::black.withAlpha (t.light ? 0.3f : 0.6f), 6, { 0, 3 }).drawForPath (g, shape);
+        else           juce::DropShadow (juce::Colours::black.withAlpha (0.45f), 5, { 0, 3 }).drawForPath (g, shape);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3d44), 0.f, r.getY(), juce::Colour (0xff121316), 0.f, r.getBottom(), false));
+        g.fillPath (shape);
+        g.setColour (juce::Colours::white.withAlpha (0.14f));
+        g.fillRect (r.getX() + 2.f, r.getY() + 1.f, r.getWidth() - 4.f, 1.f);
+        g.setColour (juce::Colours::black.withAlpha (0.8f));
+        g.strokePath (shape, juce::PathStrokeType (1.f));
     }
     else
     {
-        base = t.metal ? juce::Colour (0xffeef0f2) : (t.light ? juce::Colours::white : juce::Colour (0xffd8d8de));
-        edge = t.metal ? juce::Colours::black.withAlpha (0.4f) : (t.light ? t.border : juce::Colour (0xff0f1012));
-        text = t.light ? juce::Colour (0xff55555f) : juce::Colour (0xff2a2a30);
+        if (! t.metal && t.light) juce::DropShadow (juce::Colour (0x18121214), 4, { 0, 2 }).drawForPath (g, shape);
+        const juce::Colour top = t.metal ? juce::Colours::white : (t.light ? juce::Colours::white : juce::Colour (0xffe2e2e8));
+        const juce::Colour bot = t.metal ? juce::Colour (0xffdfe2e6) : (t.light ? juce::Colour (0xfff1f1f5) : juce::Colour (0xffc4c4cc));
+        g.setGradientFill (juce::ColourGradient (top, 0.f, r.getY(), bot, 0.f, r.getBottom(), false));
+        g.fillPath (shape);
+        g.setColour (t.metal ? juce::Colours::black.withAlpha (0.45f) : (t.light ? juce::Colour (0xffd8d8e0) : juce::Colour (0xff0f1012)));
+        g.strokePath (shape, juce::PathStrokeType (1.f));
     }
+    if (highlighted || down) { g.setColour ((isBlack ? juce::Colours::white : juce::Colours::black).withAlpha (down ? 0.12f : 0.06f)); g.fillPath (shape); }
+    // indicator
+    const float d = isBlack ? 5.f : 7.f;
+    juce::Rectangle<float> lamp (r.getCentreX() - d * 0.5f, r.getBottom() - d - (isBlack ? 7.f : 9.f), d, d);
+    const juce::Colour lit = t.metal ? t.on : t.accent2;
     if (on)
     {
-        base = isBlack ? t.accent2.darker (0.3f) : t.accent2;
-        edge = t.accent2.darker (0.25f);
-        text = juce::Colours::white;
+        g.setColour (lit.withAlpha (0.25f)); g.fillEllipse (lamp.expanded (4.f));
+        g.setGradientFill (juce::ColourGradient (lit.brighter (0.6f), lamp.getX(), lamp.getY(), lit.darker (0.1f), lamp.getRight(), lamp.getBottom(), false));
     }
-    if (highlighted) base = base.brighter (0.08f);
-    if (t.metal && ! isBlack && ! on)
-        g.setGradientFill (juce::ColourGradient (juce::Colours::white, 0.f, r.getY(), base, 0.f, r.getBottom(), false));
     else
-        g.setColour (base);
-    g.fillRoundedRectangle (r, 4.f);
-    g.setColour (edge);
-    g.drawRoundedRectangle (r, 4.f, 1.f);
-    g.setColour (text);
+        g.setColour ((isBlack ? juce::Colours::white : juce::Colours::black).withAlpha (0.18f));
+    g.fillEllipse (lamp);
+    // name
+    g.setColour (isBlack ? juce::Colours::white.withAlpha (on ? 0.95f : 0.55f) : (on ? (t.light || t.metal ? juce::Colour (0xff121214) : juce::Colour (0xff1e1f25)) : juce::Colour (0xff8a8a94)));
     g.setFont (font (isBlack ? 10.f : 12.f, true));
-    g.drawText (getName(), r.withTrimmedTop (r.getHeight() * 0.55f), juce::Justification::centred);
+    g.drawText (getName(), r.withTrimmedTop (r.getHeight() * 0.38f).withTrimmedBottom (r.getHeight() * 0.3f), juce::Justification::centred);
 }
 
 void PitchGraph::paint (juce::Graphics& g)

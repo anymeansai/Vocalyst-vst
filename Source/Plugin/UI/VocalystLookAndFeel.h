@@ -71,7 +71,7 @@ inline juce::Font fontLabel (float height)  { return fontMedium (height).withExt
 
 //==============================================================================
 // Shared drawing helpers used by every page
-void drawWindowBackground (juce::Graphics&, juce::Rectangle<int> bounds);                  // chassis / page background
+void drawWindowBackground (juce::Graphics&, juce::Rectangle<int> bounds, int headerHeight = 0, int footerHeight = 0);   // chassis / page background (bars cast shadows)
 void drawBar (juce::Graphics&, juce::Rectangle<int> bounds, bool top);                      // header (top) / footer bar
 void drawPanel (juce::Graphics&, juce::Rectangle<float> bounds, bool screws = false);       // card (pages draw it behind child panels so shadows are not clipped)
 void drawSectionLabel (juce::Graphics&, const juce::String& text, juce::Rectangle<int> area,

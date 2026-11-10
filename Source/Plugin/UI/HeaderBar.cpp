@@ -110,7 +110,7 @@ void HeaderBar::timerCallback() { refresh(); }
 void HeaderBar::refresh()
 {
     auto& t = theme();
-    presetName.setFont (font (14.5f, true));
+    presetName.setFont (font (15.f, true));
     presetName.setColour (juce::Label::textColourId, t.text);
     presetMeta.setFont (font (11.f));
     presetMeta.setColour (juce::Label::textColourId, t.dim);
@@ -172,7 +172,7 @@ void HeaderBar::paint (juce::Graphics& g)
     drawBar (g, getLocalBounds(), true);
     auto logo = getLocalBounds().removeFromLeft (180).reduced (14, 17);
     drawLogoMark (g, logo.removeFromLeft (30).toFloat());
-    drawText (g, "VOCALYST", logo.withTrimmedLeft (8), juce::Justification::centredLeft, theme().text, fontBold (16.f).withExtraKerningFactor (0.12f));
+    drawText (g, "VOCALYST", logo.withTrimmedLeft (8), juce::Justification::centredLeft, theme().text, fontBold (17.f).withExtraKerningFactor (0.14f));
     if (! tabsArea.isEmpty()) drawSegmentTrack (g, tabsArea.toFloat());
 }
 
