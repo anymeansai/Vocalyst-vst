@@ -12,9 +12,10 @@ namespace vocalyst::dsp
 // always nominalWindow / 2 + 1, whatever the current window: the latency we report is exact and
 // constant, and a window change never produces a pitch glide while the phase is parked.
 //
-// Live: one tap whose delay drifts with the ratio inside a single pitch period and splices back
-// by exactly one period (short equal-power crossfade) when it runs out of room. The delay never
-// exceeds one period, eases to about zero when the ratio is unity, and no latency is reported:
+// Live: one tap whose delay drifts with the ratio inside a single pitch period (a few periods for
+// high voices) and splices back by that distance when it runs out of room. The splice lag is
+// refined by correlating the waveform itself, the crossfade law follows the measured correlation,
+// the delay eases to about zero while the singer is near pitch, and no latency is reported:
 // this is the zero-latency mode for tracking.
 class PitchShifter
 {
@@ -31,13 +32,16 @@ public:
     // process one frame (all channels), in -> out may alias
     void processFrame (const float* in, float* out, int numChannels);
 
-    int   latencySamples() const          { return live ? 0 : (int) (nominalWindow * 0.5f) + 1; }
+    int   latencySamples() const          { return live ? 0 : studioLatencySamples(); }
+    int   studioLatencySamples() const    { return (int) (nominalWindow * 0.5f) + 1; }
     float currentRatio() const            { return ratio; }
     float currentDelaySamples() const     { return live ? (xfPos >= 0.f ? juce::jmax (xfFrom, xfTo) : liveDelay) : nominalWindow * 0.5f + 1.f; }   // live: the longest tap in use
 
 private:
     void processStudio (const float* in, float* out, int numChannels);
     void processLive (const float* in, float* out, int numChannels);
+    float spliceDistance() const;
+    float refineSpliceLag (float fromDelay, float nominal, int direction, float& corr) const;
 
     double sr = 44100.0;
     int    channels = 2;
@@ -52,6 +56,9 @@ private:
     float  livePeriod = 220.f, targetPeriod = 220.f;   // samples
     float  liveDelay = 1.5f;                            // current tap delay in samples
     float  xfPos = -1.f, xfLen = 64.f, xfFrom = 0.f, xfTo = 0.f;   // splice crossfade state (xfPos < 0: idle)
+    float  xfCorr = 1.f;                                 // measured tap correlation at the current splice
+    float  hintScale = 1.f;                              // 2 when the waveform search found the hint an octave high
+    float  lastHint = 0.f;
     static constexpr float kMinDelay = 1.5f;
 };
 

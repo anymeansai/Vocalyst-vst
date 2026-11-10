@@ -113,6 +113,22 @@ public:
         delay = juce::jlimit (1, size - 2, delay);
         return buf[(size_t) ((w - 1 - delay + size) & mask)];
     }
+    // 4-point Catmull-Rom interpolation: far fewer spurs than linear when the tap is moving
+    inline float readCubic (float delay) const
+    {
+        delay = juce::jlimit (1.0f, (float) (size - 4), delay);
+        const int   i  = (int) delay;
+        const float f  = delay - (float) i;
+        const int   r1 = (w - 1 - i + size) & mask;        // sample at the integer delay
+        const int   r0 = (r1 + 1) & mask;                   // one newer
+        const int   r2 = (r1 - 1 + size) & mask;            // one older
+        const int   r3 = (r1 - 2 + size) & mask;
+        const float y0 = buf[(size_t) r0], y1 = buf[(size_t) r1], y2 = buf[(size_t) r2], y3 = buf[(size_t) r3];
+        const float c1 = 0.5f * (y2 - y0);
+        const float c2 = y0 - 2.5f * y1 + 2.f * y2 - 0.5f * y3;
+        const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+        return ((c3 * f + c2) * f + c1) * f + y1;
+    }
     int capacity() const { return size - 4; }
 private:
     std::vector<float> buf;

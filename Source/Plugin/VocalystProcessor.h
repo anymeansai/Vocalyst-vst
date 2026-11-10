@@ -160,6 +160,8 @@ private:
     juce::SmoothedValue<float> inGainSm, outGainSm, mixSm;
     double currentSampleRate = 44100.0;
     dsp::DelayLine dryDelay[2];
+    static constexpr int kDryFadeLen = 256;
+    int dryAlignTarget = 0, dryAlignFrom = 0, dryAlignFade = -1;   // dry-tap alignment and its crossfade (-1 = idle)
 
     MeterEngine meterEngine;
     PitchTrace  trace;

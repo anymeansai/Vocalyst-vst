@@ -153,6 +153,7 @@ void VocalystProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     vocalAnalyzer.prepare (sampleRate);
     meterEngine.prepare (sampleRate);
     for (auto& d : dryDelay) d.prepare ((int) (0.15 * sampleRate) + 16);
+    dryAlignTarget = 0; dryAlignFrom = 0; dryAlignFade = -1;
     dryPow = wetPow = 0.f; matchGain = 1.f; matchGainDb.store (0.f);
     inGainSm.reset (sampleRate, 0.02); outGainSm.reset (sampleRate, 0.02); mixSm.reset (sampleRate, 0.02);
     inGainSm.setCurrentAndTargetValue (dsp::dbToGain (pInGain->load()));
@@ -272,6 +273,7 @@ void VocalystProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         if (idx < 0 || idx >= kNumModules) continue;
         auto& m = *modules[(size_t) idx];
         if (! m.isEnabled()) continue;
+        m.prepareBlock (info);
         latency += m.latencySamples();          // the chain's latency is reported even while bypassed
         if (bypassed) continue;
         nowActive[(size_t) idx] = true;
@@ -308,33 +310,37 @@ void VocalystProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         matchGainDb.store (dsp::gainToDb (matchGain));
     }
 
-    if (bypassed)
+    // The dry signal is delayed by the latency the host compensates for, so bypass and a partial
+    // Dry/Wet blend stay time-aligned. When that latency changes (Tune on/off, Live mode) the dry
+    // tap crossfades over 256 samples instead of jumping.
+    if (dryAlignTarget != reportedLatency && dryAlignFade < 0) { dryAlignFrom = dryAlignTarget; dryAlignTarget = reportedLatency; dryAlignFade = 0; }
     {
-        // keep the dry signal time-aligned with the latency the host compensates for
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            auto* d = work.getWritePointer (ch);
-            const auto* src = dry.getReadPointer (ch);
-            for (int i = 0; i < n; ++i)
-            {
-                dryDelay[ch].push (src[i]);
-                d[i] = reportedLatency > 0 ? dryDelay[ch].read ((float) reportedLatency) : src[i];
-            }
-        }
-    }
-    else
-    {
-        // the dry side of the Dry/Wet blend is delayed by the chain's latency so a partial
-        // blend is a true parallel mix, not a slapback double
+        const int fadeStart = dryAlignFade;
         for (int ch = 0; ch < 2; ++ch)
         {
             auto* d = dry.getWritePointer (ch);
+            int fade = fadeStart;
             for (int i = 0; i < n; ++i)
             {
-                dryDelay[ch].push (d[i]);
-                if (reportedLatency > 0) d[i] = dryDelay[ch].read ((float) reportedLatency);
+                auto& line = dryDelay[ch];
+                line.push (d[i]);
+                float v = dryAlignTarget > 0 ? line.read ((float) dryAlignTarget) : d[i];
+                if (fade >= 0)
+                {
+                    const float from = dryAlignFrom > 0 ? line.read ((float) dryAlignFrom) : d[i];
+                    const float t = (float) fade / (float) kDryFadeLen;
+                    v = from + (v - from) * t;
+                    if (++fade >= kDryFadeLen) fade = -1;
+                }
+                d[i] = v;
             }
+            if (ch == 1) dryAlignFade = fade;
         }
+    }
+    if (bypassed)
+    {
+        work.copyFrom (0, 0, dry, 0, 0, n);
+        work.copyFrom (1, 0, dry, 1, 0, n);
     }
 
     // ---- tone macro (tilt), mix, output

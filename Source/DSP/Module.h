@@ -59,6 +59,7 @@ public:
     virtual void prepare (double sampleRate, int maxBlockSize) = 0;
     virtual void reset() = 0;
     virtual void process (juce::AudioBuffer<float>& buffer, const ProcessInfo& info) = 0;
+    virtual void prepareBlock (const ProcessInfo&) {}      // called every block for in-chain modules, bypassed or not
     virtual int  latencySamples() const { return 0; }
 
     bool isEnabled() const { return enabled != nullptr && enabled->load() > 0.5f; }

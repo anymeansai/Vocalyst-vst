@@ -67,8 +67,14 @@ public:
         correction = targetCorrection = 0.f; vibOffset = 0.f; midiSlow = 0.f;
         stableTime = 0.f; silentTime = 1.f; lastTarget = -1; voiced = false;
         fadeStep = 0; fadeGain = 1.f;
+        acceptedPeriod = 0.f; candidatePeriod = 0.f; candidateCount = 0;
     }
-    int latencySamples() const override { return shifter.latencySamples(); }
+    void prepareBlock (const ProcessInfo& info) override
+    {
+        liveRequested = info.live;
+        if (liveRequested != shifter.isLiveMode() && fadeStep == 0) fadeStep = 1;   // fade out, switch, fade in
+    }
+    int latencySamples() const override { return liveRequested ? 0 : shifter.studioLatencySamples(); }
 
     void process (juce::AudioBuffer<float>& b, const ProcessInfo& info) override
     {
@@ -90,8 +96,6 @@ public:
             lastRange = range;
         }
 
-        if (info.live != shifter.isLiveMode() && fadeStep == 0) fadeStep = 1;   // fade out, switch, fade in
-
         auto* L = b.getWritePointer (0); auto* R = b.getWritePointer (1);
         const int n = b.getNumSamples();
         for (int i = 0; i < n; ++i)
@@ -99,7 +103,7 @@ public:
             if (fadeStep > 0)
             {
                 // 128-sample dip to silence around the algorithm switch so the tap jump is inaudible
-                if (fadeStep == kFadeLen) shifter.setLiveMode (info.live);
+                if (fadeStep == kFadeLen) shifter.setLiveMode (liveRequested);
                 const float x = (float) fadeStep / (float) kFadeLen;      // 0..2
                 fadeGain = x < 1.f ? 1.f - x : x - 1.f;
                 if (++fadeStep > 2 * kFadeLen) { fadeStep = 0; fadeGain = 1.f; }
@@ -121,7 +125,12 @@ public:
                     const bool leaveIt = flexCents > 0.f && devCents > flexCents;   // Flex-Tune: far-off notes stay expressive
                     targetCorrection = leaveIt ? 0.f : ((float) target - midi) * amount;
                     vibOffset = (vibrato - 1.f) * (midi - midiSlow);                 // natural vibrato scaling
-                    shifter.setPeriodHint ((float) sr / f);
+                    // a hint far from the last accepted one must repeat before it is believed (one-frame octave errors)
+                    const float period = (float) sr / f;
+                    if (acceptedPeriod <= 0.f || std::abs (period - acceptedPeriod) < 0.12f * acceptedPeriod) acceptedPeriod = period;
+                    else if (candidatePeriod > 0.f && std::abs (period - candidatePeriod) < 0.05f * candidatePeriod && ++candidateCount >= 2) { acceptedPeriod = period; candidateCount = 0; }
+                    else { candidatePeriod = period; candidateCount = 1; }
+                    shifter.setPeriodHint (acceptedPeriod);
                     if (info.trace != nullptr)
                     {
                         info.trace->inHz.store (f);
@@ -148,7 +157,8 @@ private:
     static constexpr int kFadeLen = 128;
     double sr = 44100.0;
     PitchDetector detector; PitchShifter shifter;
-    int fadeStep = 0; float fadeGain = 1.f;
+    int fadeStep = 0; float fadeGain = 1.f; bool liveRequested = false;
+    float acceptedPeriod = 0.f, candidatePeriod = 0.f; int candidateCount = 0;
     float correction = 0.f, targetCorrection = 0.f, vibOffset = 0.f, midiSlow = 0.f, coeff = 0.f, stableTime = 0.f, silentTime = 1.f;
     int lastTarget = -1, lastRange = -1;
     bool voiced = false;
