@@ -1,7 +1,7 @@
 # Vocalyst
 
-**Vocalyst** is an open-source vocal plugin: one plugin that takes a raw vocal to a finished mix in seconds, plus the
-free **Vocalyst Auto Key** companion that finds the song key for you.
+**Vocalyst** is a commercial vocal plugin by AnyMeans Audio: one plugin that takes a raw vocal to a finished mix in seconds, plus the
+included **Vocalyst Auto Key** companion that finds the song key for you.
 
 Built with [JUCE 8](https://juce.com). Ships as **VST3**, **AU** (macOS) and **Standalone**; **AAX** builds when
 you point CMake at an AAX SDK.
@@ -121,5 +121,5 @@ Tests              offline test runner and headless screenshot tool
 
 ## License
 
-Source code in this repository is released under the **GNU AGPLv3**, matching the JUCE 8 open-source license.
+Vocalyst is a commercial plug-in by AnyMeans Audio. © 2026 Selfiat LLC / AnyMeans Audio. All rights reserved.
 JUCE itself is (c) Raw Material Software and is downloaded at configure time under its own license.
