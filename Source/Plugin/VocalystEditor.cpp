@@ -5,7 +5,8 @@ namespace vocalyst
 
 VocalystEditor::VocalystEditor (VocalystProcessor& p)
     : AudioProcessorEditor (p), vocalystProcessor (p),
-      header (p), footer (p), presetsPanel (p), mixView (p), tuneView (p), community (p), analyze (p), settings (p)
+      header (p), footer (p), presetsPanel (p), mixView (p), tuneView (p), community (p), analyze (p),
+      settings (p.license()), activation (p.license(), "Vocalyst")
 {
     auto& s = Settings::get();
     ui::setTheme ((ui::ThemeId) juce::jlimit (0, 2, s.theme()));
@@ -21,6 +22,7 @@ VocalystEditor::VocalystEditor (VocalystProcessor& p)
     content.addAndMakeVisible (community);
     content.addChildComponent (analyze);
     content.addChildComponent (settings);
+    content.addChildComponent (activation);
     content.addChildComponent (tooltips);
     tooltips.setAlwaysOnTop (true);
 
@@ -29,6 +31,7 @@ VocalystEditor::VocalystEditor (VocalystProcessor& p)
     header.onSettings = [this] { settings.open(); };
     analyze.onClose = [this] { analyze.setVisible (false); };
     settings.onClose = [this] { settings.setVisible (false); };
+    settings.onLicenseChanged = [this] { settings.setVisible (false); activation.refresh(); };
     footer.onMetersToggled = [this] (bool on) { vocalystProcessor.setUiProperty ("meters", on); mixView.setMetersVisible (on); };
 
     // first-open defaults for a fresh instance (not for a session being reopened)
@@ -54,6 +57,7 @@ VocalystEditor::VocalystEditor (VocalystProcessor& p)
 
     s.addChangeListener (this);
     applyTheme();
+    activation.refresh();
 }
 
 VocalystEditor::~VocalystEditor()
@@ -110,6 +114,7 @@ void VocalystEditor::resized()
     community.setBounds (r);
     analyze.setBounds (content.getLocalBounds());
     settings.setBounds (content.getLocalBounds());
+    activation.setBounds (content.getLocalBounds());
 }
 
 } // namespace vocalyst

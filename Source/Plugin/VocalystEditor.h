@@ -10,6 +10,7 @@
 #include "UI/CommunityPanel.h"
 #include "UI/AnalyzePanel.h"
 #include "UI/SettingsPanel.h"
+#include "UI/ActivationPanel.h"
 
 namespace vocalyst
 {
@@ -53,6 +54,7 @@ private:
     ui::CommunityPanel community;
     ui::AnalyzePanel analyze;
     ui::SettingsPanel settings;
+    ui::ActivationPanel activation;
     juce::TooltipWindow tooltips { nullptr, 600 };
     float scale = 1.f;
 };

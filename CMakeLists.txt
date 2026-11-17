@@ -61,6 +61,7 @@ set(VOCALYST_CORE_SOURCES
     Source/DSP/PitchShifter.cpp
     Source/DSP/Modules/ModuleFactory.cpp
     Source/Core/Settings.cpp
+    Source/Core/License.cpp
 )
 
 # Embedded assets (Inter typeface, SIL OFL)
@@ -70,12 +71,23 @@ juce_add_binary_data(VocalystAssets SOURCES
     Resources/fonts/Inter-SemiBold.ttf
     Resources/fonts/Inter-Bold.ttf)
 
+# License activation talks HTTPS. macOS and Windows use the system network stack; Linux needs libcurl.
+set(VOCALYST_USE_CURL OFF)
+if (UNIX AND NOT APPLE)
+    find_package(CURL QUIET)
+    if (CURL_FOUND)
+        set(VOCALYST_USE_CURL ON)
+    else()
+        message(STATUS "libcurl not found: license activation over HTTPS is unavailable in this Linux build")
+    endif()
+endif()
+
 add_library(VocalystCore INTERFACE)
 target_sources(VocalystCore INTERFACE ${VOCALYST_CORE_SOURCES})
 target_include_directories(VocalystCore INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
 target_compile_definitions(VocalystCore INTERFACE
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    JUCE_USE_CURL=$<BOOL:${VOCALYST_USE_CURL}>
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
@@ -86,10 +98,14 @@ target_link_libraries(VocalystCore INTERFACE
     juce::juce_audio_utils
     juce::juce_audio_processors
     juce::juce_dsp
+    juce::juce_cryptography
     juce::juce_gui_basics
     juce::juce_gui_extra
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
+if (VOCALYST_USE_CURL)
+    target_link_libraries(VocalystCore INTERFACE CURL::libcurl)
+endif()
 
 # ---------------------------------------------------------------------------
 # Vocalyst (main vocal plugin)
@@ -126,7 +142,8 @@ target_sources(Vocalyst PRIVATE
     Source/Plugin/UI/AnalyzePanel.cpp
     Source/Plugin/UI/MeterStrip.cpp
     Source/Plugin/UI/TuneView.cpp
-    Source/Plugin/UI/SettingsPanel.cpp)
+    Source/Plugin/UI/SettingsPanel.cpp
+    Source/Plugin/UI/ActivationPanel.cpp)
 
 target_link_libraries(Vocalyst PRIVATE VocalystCore juce::juce_recommended_lto_flags)
 
@@ -179,7 +196,8 @@ if (VOCALYST_BUILD_TESTS)
         Source/Plugin/UI/AnalyzePanel.cpp
     Source/Plugin/UI/MeterStrip.cpp
     Source/Plugin/UI/TuneView.cpp
-    Source/Plugin/UI/SettingsPanel.cpp)
+    Source/Plugin/UI/SettingsPanel.cpp
+    Source/Plugin/UI/ActivationPanel.cpp)
     target_compile_definitions(VocalystTests PRIVATE
         VOCALYST_STANDALONE_TEST=1
         JucePlugin_Name="Vocalyst"
@@ -216,6 +234,7 @@ if (VOCALYST_BUILD_SCREENSHOT)
         Source/Plugin/UI/MeterStrip.cpp
         Source/Plugin/UI/TuneView.cpp
         Source/Plugin/UI/SettingsPanel.cpp
+        Source/Plugin/UI/ActivationPanel.cpp
         Source/AutoKey/AutoKeyProcessor.cpp
         Source/AutoKey/AutoKeyEditor.cpp)
     target_compile_definitions(VocalystScreenshot PRIVATE

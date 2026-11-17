@@ -6,6 +6,7 @@
 #include "../Core/VocalAnalyzer.h"
 #include "../Core/SharedKey.h"
 #include "../Core/MeterEngine.h"
+#include "../Core/License.h"
 #include "../DSP/Module.h"
 #include "../DSP/DspUtil.h"
 #include "../Presets/Presets.h"
@@ -110,6 +111,7 @@ public:
     bool  isBypassed() const                         { return pBypass != nullptr && pBypass->load() > 0.5f; }
     bool  isMatchOn() const                          { return pMatch != nullptr && pMatch->load() > 0.5f; }
     bool  isLiveMode() const                         { return pLive != nullptr && pLive->load() > 0.5f; }
+    license::Manager& license()                      { return licenseManager; }   // not activated: audio passes through unprocessed
     bool applySharedKey();                            // pull from Vocalyst Auto Key
     bool isAutoKeyLinked() const                     { return (bool) uiState.getProperty ("autoKeyLink", false); }
     void setAutoKeyLinked (bool b)                   { uiState.setProperty ("autoKeyLink", b, nullptr); }
@@ -163,6 +165,7 @@ private:
     static constexpr int kDryFadeLen = 256;
     int dryAlignTarget = 0, dryAlignFrom = 0, dryAlignFade = -1;   // dry-tap alignment and its crossfade (-1 = idle)
 
+    license::Manager& licenseManager = license::shared (license::PRODUCT_ID);
     MeterEngine meterEngine;
     PitchTrace  trace;
     float dryPow = 0.f, wetPow = 0.f, matchGain = 1.f;

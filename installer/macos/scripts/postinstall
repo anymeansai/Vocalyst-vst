@@ -20,7 +20,15 @@ ANSWER=$(launchctl asuser "$USER_ID" sudo -u "$USER_NAME" osascript \
     2> /dev/null || true)
 
 if [ "$ANSWER" = "Move to Trash" ]; then
-    launchctl asuser "$USER_ID" sudo -u "$USER_NAME" osascript \
-        -e "tell application \"Finder\" to delete (POSIX file \"$PKG\" as alias)" > /dev/null 2>&1 || true
+    # Plain file move into the user's Trash: no Finder scripting, so macOS never asks to "control Finder".
+    USER_HOME=$(dscl . -read "/Users/$USER_NAME" NFSHomeDirectory 2> /dev/null | awk '{print $2}')
+    [ -n "$USER_HOME" ] || USER_HOME="/Users/$USER_NAME"
+    TRASH="$USER_HOME/.Trash"
+    sudo -u "$USER_NAME" mkdir -p "$TRASH" > /dev/null 2>&1 || true
+    sudo -u "$USER_NAME" mv -n "$PKG" "$TRASH/$NAME" > /dev/null 2>&1 || true
+    if [ -f "$PKG" ]; then   # a file of that name is already in the Trash: add a time stamp
+        STAMP=$(date +%H.%M.%S)
+        sudo -u "$USER_NAME" mv -n "$PKG" "$TRASH/${NAME%.pkg} $STAMP.pkg" > /dev/null 2>&1 || true
+    fi
 fi
 exit 0

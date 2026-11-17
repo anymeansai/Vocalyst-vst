@@ -6,6 +6,8 @@
 #include "../Source/DSP/PitchShifter.h"
 #include "../Source/Core/KeyDetector.h"
 #include "../Source/Core/MeterEngine.h"
+#include "../Source/Core/License.h"
+#include <juce_cryptography/juce_cryptography.h>
 #include <juce_events/juce_events.h>
 #include <juce_dsp/juce_dsp.h>
 #include <iostream>
@@ -727,6 +729,137 @@ static void testLiveMode (VocalystProcessor& p)
     setParam ("tune_speed", 25.f);
 }
 
+//==============================================================================
+// License activation: fake server, real RS256 signatures made with a throw-away key pair.
+static juce::String b64url (const void* data, size_t size)
+{
+    return juce::Base64::toBase64 (data, size).replaceCharacter ('+', '-').replaceCharacter ('/', '_').trimCharactersAtEnd ("=");
+}
+static juce::String b64url (const juce::String& text) { return b64url (text.toRawUTF8(), text.getNumBytesAsUTF8()); }
+
+static juce::String signToken (const juce::RSAKey& privateKey, int modulusBytes, const juce::String& payloadJson)
+{
+    const juce::String signingInput = b64url (juce::String ("{\"alg\":\"RS256\",\"typ\":\"JWT\"}")) + "." + b64url (payloadJson);
+    static const juce::uint8 digestInfo[19] = { 0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20 };
+    const auto digest = juce::SHA256 (signingInput.toRawUTF8(), signingInput.getNumBytesAsUTF8()).getRawData();
+    std::vector<juce::uint8> em ((size_t) modulusBytes, 0xff);
+    em[0] = 0x00; em[1] = 0x01; em[(size_t) modulusBytes - 52] = 0x00;
+    for (size_t i = 0; i < 19; ++i) em[(size_t) modulusBytes - 51 + i] = digestInfo[i];
+    for (size_t i = 0; i < 32; ++i) em[(size_t) modulusBytes - 32 + i] = (juce::uint8) digest[i];
+    juce::MemoryBlock le ((size_t) modulusBytes);
+    for (int i = 0; i < modulusBytes; ++i) le[i] = (char) em[(size_t) (modulusBytes - 1 - i)];
+    juce::BigInteger m; m.loadFromMemoryBlock (le);
+    privateKey.applyToValue (m);
+    const auto sLe = m.toMemoryBlock();
+    std::vector<juce::uint8> sig ((size_t) modulusBytes, 0);
+    for (size_t i = 0; i < sLe.getSize() && i < sig.size(); ++i) sig[sig.size() - 1 - i] = (juce::uint8) sLe[i];
+    return signingInput + "." + b64url (sig.data(), sig.size());
+}
+
+static void testLicense()
+{
+    std::cout << "License activation\n";
+    using namespace vocalyst::license;
+    CHECK (normaliseKey ("abcde-12345-fghij-67890") == "ABCDE-12345-FGHIJ-67890", "key is upper-cased");
+    CHECK (normaliseKey (" abcde12345fghij67890 ") == "ABCDE-12345-FGHIJ-67890", "dashes are inserted");
+    CHECK (normaliseKey ("ABCDE-12345-FGHIJ").isEmpty() && normaliseKey ("ABCDE-12345-FGHIJ-6789!").isEmpty(), "malformed keys are rejected");
+    const auto machine = machineId();
+    CHECK (machine.length() == 64 && machine.containsOnly ("0123456789abcdef") && machine == machineId(), "machine id is a stable SHA-256 hash");
+    CHECK (! machine.containsIgnoreCase (juce::SystemStats::getUniqueDeviceID()) || juce::SystemStats::getUniqueDeviceID().isEmpty(), "raw device id is never exposed");
+
+    juce::RSAKey pub, priv;
+    juce::RSAKey::createKeyPair (pub, priv, 768);
+    const auto parts = juce::StringArray::fromTokens (pub.toString(), ",", "");   // "exponent,modulus" in hex
+    juce::BigInteger modulus; modulus.parseString (parts[1], 16);
+    const int modulusBytes = (modulus.getHighestBit() + 8) / 8;
+
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("vocalyst-license-test-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+    dir.createDirectory();
+    Config cfg;
+    cfg.serverBaseUrl = "https://license.test"; cfg.productId = "vocalyst"; cfg.supportEmail = "support@example.com";
+    cfg.publicKeyModulusHex = parts[1]; cfg.publicKeyExponentHex = parts[0]; cfg.directory = dir;
+
+    auto payloadFor = [&] (const juce::String& m, const juce::String& product)
+    { return "{\"key\":\"ABCDE-12345-FGHIJ-67890\",\"machineId\":\"" + m + "\",\"productId\":\"" + product + "\"}"; };
+    const auto goodToken = signToken (priv, modulusBytes, payloadFor (machine, "vocalyst"));
+    CHECK (verifyToken (goodToken, parts[1], parts[0], machine, "vocalyst"), "a correctly signed token verifies");
+    CHECK (! verifyToken (goodToken, parts[1], parts[0], "someone-else", "vocalyst"), "a token for another computer is rejected");
+    CHECK (! verifyToken (goodToken, parts[1], parts[0], machine, "other-product"), "a token for another product is rejected");
+    {
+        auto forged = juce::StringArray::fromTokens (goodToken, ".", "");
+        const auto t = forged[0] + "." + b64url (payloadFor (machine, "vocalyst").replace ("ABCDE", "ZZZZZ")) + "." + forged[2];
+        CHECK (! verifyToken (t, parts[1], parts[0], machine, "vocalyst"), "an edited token is rejected");
+        CHECK (! verifyToken ("not-a-token", parts[1], parts[0], machine, "vocalyst"), "garbage is rejected");
+    }
+
+    {
+        Config off = cfg; off.serverBaseUrl.clear();
+        Manager m (off);
+        CHECK (! m.enabled() && m.unlocked(), "no server URL: licensing is off and the plug-in is unlocked");
+    }
+
+    juce::String lastUrl, lastBody;
+    Response next;
+    auto fake = [&] (const juce::String& url, const juce::String& body) { lastUrl = url; lastBody = body; return next; };
+    {
+        Manager m (cfg);
+        m.setTransport (fake);
+        CHECK (m.enabled() && ! m.unlocked(), "fresh computer starts locked");
+
+        CHECK (! m.activateBlocking ("nonsense").ok && lastUrl.isEmpty(), "malformed key never reaches the server");
+        next = { 0, {} };
+        auto r = m.activateBlocking ("abcde-12345-fghij-67890");
+        CHECK (! r.ok && r.message.contains ("reach the server") && ! m.unlocked(), "unreachable server: clear message, can retry");
+        const auto sent = juce::JSON::parse (lastBody);
+        CHECK (lastUrl == "https://license.test/api/activate" && sent["key"].toString() == "ABCDE-12345-FGHIJ-67890"
+               && sent["machineId"].toString() == machine && sent["productId"].toString() == "vocalyst", "activate request carries key, hashed machine id and product id");
+        next = { 403, "{\"ok\":false,\"error\":\"nope\"}" };
+        r = m.activateBlocking ("abcde-12345-fghij-67890");
+        CHECK (! r.ok && r.message == "That key isn't valid for this product.", "403 shows the wrong-product message");
+        next = { 409, "{\"ok\":false,\"error\":\"Key already active on another machine.\"}" };
+        r = m.activateBlocking ("abcde-12345-fghij-67890");
+        CHECK (! r.ok && r.message.startsWith ("Key already active on another machine.") && r.message.contains ("support@example.com") && r.message.contains ("old computer"), "409 shows the server text plus what to do");
+        next = { 500, "oops" };
+        r = m.activateBlocking ("abcde-12345-fghij-67890");
+        CHECK (! r.ok && r.message.contains ("500") && ! m.unlocked(), "other errors give a retryable message");
+        next = { 200, "{\"ok\":true,\"activationToken\":\"" + signToken (priv, modulusBytes, payloadFor ("another-machine", "vocalyst")) + "\"}" };
+        r = m.activateBlocking ("abcde-12345-fghij-67890");
+        CHECK (! r.ok && ! m.unlocked(), "a token signed for another computer does not unlock");
+        next = { 200, "{\"ok\":true,\"activationToken\":\"" + goodToken + "\"}" };
+        r = m.activateBlocking ("abcde-12345-fghij-67890");
+        CHECK (r.ok && m.unlocked() && m.hasOwnActivation() && m.maskedKey() == "ABCDE-*****-*****-67890", "200 with a valid token activates");
+    }
+    {
+        Manager again (cfg);   // new session, no network at all
+        again.setTransport ([] (const juce::String&, const juce::String&) { return Response {}; });
+        CHECK (again.unlocked(), "stays activated offline on the next launch");
+
+        Config tune = cfg; tune.productId = "vocalyst-tune"; tune.alsoUnlockedBy = { "vocalyst" };
+        Manager tuneManager (tune);
+        CHECK (tuneManager.unlocked() && ! tuneManager.hasOwnActivation(), "Vocalyst activation also unlocks Vocalyst Tune");
+
+        auto r = again.deactivateBlocking();
+        CHECK (! r.ok && again.unlocked(), "deactivate while offline keeps the activation (no stranded seat)");
+        again.setTransport (fake);
+        next = { 200, "{\"ok\":true}" };
+        r = again.deactivateBlocking();
+        const auto sent = juce::JSON::parse (lastBody);
+        CHECK (r.ok && ! again.unlocked() && lastUrl == "https://license.test/api/deactivate" && sent["key"].toString() == "ABCDE-12345-FGHIJ-67890" && sent["machineId"].toString() == machine,
+               "deactivate frees the seat and locks this computer");
+        CHECK (! dir.getChildFile ("license-vocalyst.json").existsAsFile(), "the stored activation is removed");
+    }
+    {
+        // a license file copied from another computer does not unlock
+        dir.getChildFile ("license-vocalyst.json").replaceWithText ("{\"key\":\"ABCDE-12345-FGHIJ-67890\",\"token\":\"" + goodToken + "\",\"machineId\":\"another-machine\",\"productId\":\"vocalyst\"}");
+        Manager copied (cfg);
+        CHECK (! copied.unlocked(), "an activation file copied from another computer does not unlock");
+        dir.getChildFile ("license-vocalyst.json").replaceWithText ("{\"key\":\"ABCDE-12345-FGHIJ-67890\",\"token\":\"hand-typed\",\"machineId\":\"" + machine + "\",\"productId\":\"vocalyst\"}");
+        Manager typed (cfg);
+        CHECK (! typed.unlocked(), "a hand-written activation file does not unlock");
+    }
+    dir.deleteRecursively();
+}
+
 static void testState()
 {
     std::cout << "State\n";
@@ -771,6 +904,7 @@ int main()
     testKeyDetector();
     testScales();
     testState();
+    testLicense();
     std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + juce::String (failures) + " TEST(S) FAILED\n");
     return failures == 0 ? 0 : 1;
 }

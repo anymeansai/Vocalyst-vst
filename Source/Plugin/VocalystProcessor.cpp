@@ -266,7 +266,7 @@ void VocalystProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     juce::AudioBuffer<float> chainBuf (work.getArrayOfWritePointers(), 2, n);
     std::array<bool, kNumModules> nowActive {};
     int latency = 0;
-    const bool bypassed = pBypass->load() > 0.5f;
+    const bool bypassed = pBypass->load() > 0.5f || ! licenseManager.unlocked();
     for (int k = 0; k < audioCount; ++k)
     {
         const int idx = audioOrder[(size_t) k];
