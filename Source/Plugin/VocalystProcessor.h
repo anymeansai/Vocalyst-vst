@@ -10,6 +10,7 @@
 #include "../DSP/Module.h"
 #include "../DSP/DspUtil.h"
 #include "../Presets/Presets.h"
+#include "TuneHost.h"
 #include <array>
 #include <atomic>
 #include <vector>
@@ -18,6 +19,7 @@ namespace vocalyst
 {
 
 class VocalystProcessor final : public juce::AudioProcessor,
+                            public TuneHost,
                             private juce::Timer,
                             private juce::AudioProcessorValueTreeState::Listener
 {
@@ -92,10 +94,16 @@ public:
 
     //==========================================================================
     // Key
-    int  getKey() const;
-    int  getScale() const;
-    void setKey (int key, int scale);
-    KeyDetector& inputKeyDetector()                  { return keyDetector; }
+    int  getKey() const override;
+    int  getScale() const override;
+    void setKey (int key, int scale) override;
+    KeyDetector& inputKeyDetector() override         { return keyDetector; }
+    // TuneHost: the Tune page talks to the processor through this
+    juce::AudioProcessorValueTreeState& tuneState() override { return apvts; }
+    PitchTrace& tunePitchTrace() override            { return trace; }
+    int  tuneNoteMask() const override               { return getNoteMask(); }
+    bool tuneAvailable() const override              { return isInChain (ModuleId::Tune); }
+    void makeTuneAvailable() override                { addModule (ModuleId::Tune, uiOrder.empty() ? -1 : 1); }
     int  getNoteMask() const;                         // absolute pitch classes Tune snaps to
     void setNoteMask (int mask12);                    // custom note selection (message thread)
     void setNotesFromScale();                         // rebuild the mask from key + scale
@@ -112,9 +120,9 @@ public:
     bool  isMatchOn() const                          { return pMatch != nullptr && pMatch->load() > 0.5f; }
     bool  isLiveMode() const                         { return pLive != nullptr && pLive->load() > 0.5f; }
     license::Manager& license()                      { return licenseManager; }   // not activated: audio passes through unprocessed
-    bool applySharedKey();                            // pull from Vocalyst Auto Key
-    bool isAutoKeyLinked() const                     { return (bool) uiState.getProperty ("autoKeyLink", false); }
-    void setAutoKeyLinked (bool b)                   { uiState.setProperty ("autoKeyLink", b, nullptr); }
+    bool applySharedKey() override;                   // pull from Vocalyst Auto Key
+    bool isAutoKeyLinked() const override            { return (bool) uiState.getProperty ("autoKeyLink", false); }
+    void setAutoKeyLinked (bool b) override          { uiState.setProperty ("autoKeyLink", b, nullptr); }
     sharedkey::Info lastSharedKey() const            { return lastShared; }
 
     //==========================================================================
@@ -161,9 +169,7 @@ private:
     dsp::Tilt tilt[2];
     juce::SmoothedValue<float> inGainSm, outGainSm, mixSm;
     double currentSampleRate = 44100.0;
-    dsp::DelayLine dryDelay[2];
-    static constexpr int kDryFadeLen = 256;
-    int dryAlignTarget = 0, dryAlignFrom = 0, dryAlignFade = -1;   // dry-tap alignment and its crossfade (-1 = idle)
+    dsp::DryAligner dryAligner;
 
     license::Manager& licenseManager = license::shared (license::PRODUCT_ID);
     MeterEngine meterEngine;

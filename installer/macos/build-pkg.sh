@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the macOS installer package for Vocalyst + Vocalyst Auto Key.
+# Builds the macOS installer package for Vocalyst, Vocalyst Tune and Vocalyst Auto Key.
 #
 #   installer/macos/build-pkg.sh <build-dir> <output-dir> [version]
 #
@@ -29,10 +29,13 @@ copy_bundle() {
     ditto "$src" "$dst/$(basename "$src")"
 }
 copy_bundle "$BUILD_DIR/Vocalyst_artefacts/Release/VST3/Vocalyst.vst3"                     "$WORK/root/vst3"
+copy_bundle "$BUILD_DIR/VocalystTune_artefacts/Release/VST3/Vocalyst Tune.vst3"            "$WORK/root/vst3"
 copy_bundle "$BUILD_DIR/VocalystAutoKey_artefacts/Release/VST3/Vocalyst Auto Key.vst3"     "$WORK/root/vst3"
 copy_bundle "$BUILD_DIR/Vocalyst_artefacts/Release/AU/Vocalyst.component"                  "$WORK/root/au"
+copy_bundle "$BUILD_DIR/VocalystTune_artefacts/Release/AU/Vocalyst Tune.component"         "$WORK/root/au"
 copy_bundle "$BUILD_DIR/VocalystAutoKey_artefacts/Release/AU/Vocalyst Auto Key.component"  "$WORK/root/au"
 copy_bundle "$BUILD_DIR/Vocalyst_artefacts/Release/Standalone/Vocalyst.app"                "$WORK/root/apps"
+copy_bundle "$BUILD_DIR/VocalystTune_artefacts/Release/Standalone/Vocalyst Tune.app"       "$WORK/root/apps"
 copy_bundle "$BUILD_DIR/VocalystAutoKey_artefacts/Release/Standalone/Vocalyst Auto Key.app" "$WORK/root/apps"
 
 # One component package per install location. Bundles are marked non-relocatable so the

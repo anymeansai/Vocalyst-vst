@@ -66,15 +66,15 @@ jobs:
           set -e
           OUT=dist/Vocalyst-macOS
           mkdir -p "$OUT/VST3" "$OUT/AU" "$OUT/Standalone"
-          for bundle in build/Vocalyst_artefacts/Release/VST3/*.vst3 build/VocalystAutoKey_artefacts/Release/VST3/*.vst3; do
+          for bundle in build/Vocalyst_artefacts/Release/VST3/*.vst3 build/VocalystTune_artefacts/Release/VST3/*.vst3 build/VocalystAutoKey_artefacts/Release/VST3/*.vst3; do
             codesign --force --deep --sign - "$bundle"
             cp -R "$bundle" "$OUT/VST3/"
           done
-          for bundle in build/Vocalyst_artefacts/Release/AU/*.component build/VocalystAutoKey_artefacts/Release/AU/*.component; do
+          for bundle in build/Vocalyst_artefacts/Release/AU/*.component build/VocalystTune_artefacts/Release/AU/*.component build/VocalystAutoKey_artefacts/Release/AU/*.component; do
             codesign --force --deep --sign - "$bundle"
             cp -R "$bundle" "$OUT/AU/"
           done
-          for app in build/Vocalyst_artefacts/Release/Standalone/*.app build/VocalystAutoKey_artefacts/Release/Standalone/*.app; do
+          for app in build/Vocalyst_artefacts/Release/Standalone/*.app build/VocalystTune_artefacts/Release/Standalone/*.app build/VocalystAutoKey_artefacts/Release/Standalone/*.app; do
             codesign --force --deep --sign - "$app"
             cp -R "$app" "$OUT/Standalone/"
           done
@@ -92,10 +92,13 @@ jobs:
           set -e
           sudo installer -pkg dist/Vocalyst-*-macOS-Installer.pkg -target / -verbose
           test -d "/Library/Audio/Plug-Ins/VST3/Vocalyst.vst3"
+          test -d "/Library/Audio/Plug-Ins/VST3/Vocalyst Tune.vst3"
           test -d "/Library/Audio/Plug-Ins/VST3/Vocalyst Auto Key.vst3"
           test -d "/Library/Audio/Plug-Ins/Components/Vocalyst.component"
+          test -d "/Library/Audio/Plug-Ins/Components/Vocalyst Tune.component"
           test -d "/Library/Audio/Plug-Ins/Components/Vocalyst Auto Key.component"
           test -d "/Applications/Vocalyst.app"
+          test -d "/Applications/Vocalyst Tune.app"
           test -d "/Applications/Vocalyst Auto Key.app"
           echo "installer placed every bundle correctly"
 
@@ -117,6 +120,8 @@ jobs:
           ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --skip-gui-tests --timeout-ms 120000 \
             "build/Vocalyst_artefacts/Release/VST3/Vocalyst.vst3"
           ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --skip-gui-tests --timeout-ms 120000 \
+            "build/VocalystTune_artefacts/Release/VST3/Vocalyst Tune.vst3"
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --skip-gui-tests --timeout-ms 120000 \
             "build/VocalystAutoKey_artefacts/Release/VST3/Vocalyst Auto Key.vst3"
 
       - name: Validate AU with auval (macOS)
@@ -126,8 +131,10 @@ jobs:
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R build/Vocalyst_artefacts/Release/AU/Vocalyst.component ~/Library/Audio/Plug-Ins/Components/
           cp -R "build/VocalystAutoKey_artefacts/Release/AU/Vocalyst Auto Key.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "build/VocalystTune_artefacts/Release/AU/Vocalyst Tune.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           auval -v aufx Vcl1 Anym
+          auval -v aufx Vctn Anym
           auval -v aufx Vcak Anym
 
       # -------------------------------------------------------------- Windows
@@ -140,8 +147,10 @@ jobs:
           mkdir -p "$OUT/VST3" "$OUT/Standalone"
           cp -R build/Vocalyst_artefacts/Release/VST3/*.vst3 "$OUT/VST3/"
           cp -R build/VocalystAutoKey_artefacts/Release/VST3/*.vst3 "$OUT/VST3/"
+          cp -R build/VocalystTune_artefacts/Release/VST3/*.vst3 "$OUT/VST3/"
           cp build/Vocalyst_artefacts/Release/Standalone/*.exe "$OUT/Standalone/"
           cp build/VocalystAutoKey_artefacts/Release/Standalone/*.exe "$OUT/Standalone/"
+          cp build/VocalystTune_artefacts/Release/Standalone/*.exe "$OUT/Standalone/"
           cd dist && 7z a -r Vocalyst-Windows.zip Vocalyst-Windows > /dev/null
 
       - name: Upload Windows build
@@ -160,8 +169,10 @@ jobs:
           mkdir -p "$OUT/VST3" "$OUT/Standalone"
           cp -R build/Vocalyst_artefacts/Release/VST3/*.vst3 "$OUT/VST3/"
           cp -R build/VocalystAutoKey_artefacts/Release/VST3/*.vst3 "$OUT/VST3/"
+          cp -R build/VocalystTune_artefacts/Release/VST3/*.vst3 "$OUT/VST3/"
           cp build/Vocalyst_artefacts/Release/Standalone/Vocalyst "$OUT/Standalone/"
           cp "build/VocalystAutoKey_artefacts/Release/Standalone/Vocalyst Auto Key" "$OUT/Standalone/"
+          cp "build/VocalystTune_artefacts/Release/Standalone/Vocalyst Tune" "$OUT/Standalone/"
           cd dist && tar czf Vocalyst-Linux.tar.gz Vocalyst-Linux
 
       - name: Upload Linux build

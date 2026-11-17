@@ -135,6 +135,43 @@ private:
     int size = 0, mask = 0, w = 0;
 };
 
+// Delays the dry signal by the latency the host compensates for, so bypass and a partial Dry/Wet
+// blend stay time-aligned. When that latency changes the tap crossfades instead of jumping.
+class DryAligner
+{
+public:
+    void prepare (double sampleRate) { for (auto& l : lines) l.prepare ((int) (0.15 * sampleRate) + 16); target = from = 0; fade = -1; }
+    void process (float* left, float* right, int numSamples, int latency)
+    {
+        if (target != latency && fade < 0) { from = target; target = latency; fade = 0; }
+        const int fadeStart = fade;
+        float* chans[2] = { left, right };
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            auto* d = chans[ch];
+            auto& line = lines[ch];
+            int f = fadeStart;
+            for (int i = 0; i < numSamples; ++i)
+            {
+                line.push (d[i]);
+                float v = target > 0 ? line.read ((float) target) : d[i];
+                if (f >= 0)
+                {
+                    const float old = from > 0 ? line.read ((float) from) : d[i];
+                    v = old + (v - old) * ((float) f / (float) kFadeLen);
+                    if (++f >= kFadeLen) f = -1;
+                }
+                d[i] = v;
+            }
+            if (ch == 1) fade = f;
+        }
+    }
+private:
+    static constexpr int kFadeLen = 256;
+    DelayLine lines[2];
+    int target = 0, from = 0, fade = -1;
+};
+
 // Tilt filter around a pivot frequency: t in [-1, 1], +1 = bright, -1 = dark (about +/- 6 dB)
 struct Tilt
 {

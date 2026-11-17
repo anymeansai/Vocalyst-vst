@@ -99,7 +99,7 @@ public:
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override { return font (14.f); }
-    juce::Font getTextButtonFont (juce::TextButton& b, int) override { return font (12.5f, true).withExtraKerningFactor (b.getProperties()["segment"] ? 0.08f : 0.05f); }
+    juce::Font getTextButtonFont (juce::TextButton& b, int) override { return b.getProperties()["segment"] ? font (11.5f, true).withExtraKerningFactor (0.07f) : font (12.5f, true).withExtraKerningFactor (0.05f); }
     juce::Font getPopupMenuFont() override { return font (14.f); }
     juce::Font getLabelFont (juce::Label& l) override { return l.getFont(); }
     void drawLabel (juce::Graphics&, juce::Label&) override;
@@ -129,6 +129,24 @@ private:
     AccentFn accentFn;
     bool largeTitle = false;
     std::unique_ptr<juce::SliderParameterAttachment> attachment;
+};
+
+// Small square button with a drawn gear glyph
+class GearButton : public juce::Button
+{
+public:
+    GearButton() : juce::Button ("Settings") { setTooltip ("Settings: theme, interface size, start page ..."); }
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
+// Stereo peak meter: LED ladder on metal, gradient bars otherwise.
+class LevelMeter : public juce::Component
+{
+public:
+    void setLevels (float l, float r) { lv[0] = juce::jmax (l, lv[0] * 0.85f); lv[1] = juce::jmax (r, lv[1] * 0.85f); repaint(); }
+    void paint (juce::Graphics&) override;
+private:
+    float lv[2] { 0.f, 0.f };
 };
 
 // Flat text button with an "active" highlight (tabs, segmented switches)

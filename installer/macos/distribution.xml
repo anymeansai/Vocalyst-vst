@@ -16,15 +16,15 @@
     </choices-outline>
 
     <choice id="vst3" title="VST3 plug-ins" start_selected="true"
-            description="Vocalyst and Vocalyst Auto Key for Ableton Live, FL Studio, Reaper, Cubase, Studio One, Bitwig and other VST3 hosts. Installed in /Library/Audio/Plug-Ins/VST3.">
+            description="Vocalyst, Vocalyst Tune and Vocalyst Auto Key for Ableton Live, FL Studio, Reaper, Cubase, Studio One, Bitwig and other VST3 hosts. Installed in /Library/Audio/Plug-Ins/VST3.">
         <pkg-ref id="ai.anymeans.vocalyst.vst3"/>
     </choice>
     <choice id="au" title="Audio Unit plug-ins" start_selected="true"
-            description="Vocalyst and Vocalyst Auto Key for Logic Pro and GarageBand. Installed in /Library/Audio/Plug-Ins/Components.">
+            description="Vocalyst, Vocalyst Tune and Vocalyst Auto Key for Logic Pro and GarageBand. Installed in /Library/Audio/Plug-Ins/Components.">
         <pkg-ref id="ai.anymeans.vocalyst.au"/>
     </choice>
     <choice id="apps" title="Standalone apps" start_selected="true"
-            description="Run Vocalyst and Vocalyst Auto Key without a DAW. Installed in /Applications.">
+            description="Run Vocalyst, Vocalyst Tune and Vocalyst Auto Key without a DAW. Installed in /Applications.">
         <pkg-ref id="ai.anymeans.vocalyst.apps"/>
     </choice>
     <choice id="finish" visible="false" start_selected="true" start_enabled="false">

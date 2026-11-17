@@ -3,49 +3,6 @@
 namespace vocalyst::ui
 {
 
-void LevelMeter::paint (juce::Graphics& g)
-{
-    auto& t = theme();
-    auto r = getLocalBounds().toFloat();
-    const float gap = 3.f;
-    const float h = (r.getHeight() - gap) * 0.5f;
-    for (int ch = 0; ch < 2; ++ch)
-    {
-        auto bar = juce::Rectangle<float> (r.getX(), r.getY() + (float) ch * (h + gap), r.getWidth(), h);
-        const float db = juce::Decibels::gainToDecibels (lv[ch], -60.f);
-        const float frac = juce::jlimit (0.f, 1.f, (db + 60.f) / 60.f);
-        if (t.metal)
-        {
-            // segmented LED ladder in a dark well
-            drawLcdBox (g, bar);
-            const int segs = 24;
-            const float segW = bar.getWidth() / (float) segs;
-            for (int i = 0; i < segs; ++i)
-            {
-                const float f = (float) i / (float) segs;
-                juce::Colour c = f < 0.6f ? t.meterLo : (f < 0.85f ? t.meterMid : t.meterHi);
-                auto seg = juce::Rectangle<float> (bar.getX() + (float) i * segW + 1.f, bar.getY() + 2.f, segW - 2.f, bar.getHeight() - 4.f);
-                if (f < frac)
-                {
-                    g.setColour (c.withAlpha (0.25f)); g.fillRect (seg.expanded (1.f, 1.5f));
-                    g.setGradientFill (juce::ColourGradient (c.brighter (0.6f), 0.f, seg.getY(), c, 0.f, seg.getBottom(), false));
-                }
-                else
-                    g.setColour (c.withAlpha (0.14f));
-                g.fillRect (seg);
-            }
-            continue;
-        }
-        drawLcdBox (g, bar);
-        const float w = juce::jmax (bar.getHeight(), bar.getWidth() * frac);
-        juce::ColourGradient grad (t.meterLo, bar.getX(), 0.f, t.meterHi, bar.getRight(), 0.f, false);
-        grad.addColour (0.7, t.meterMid);
-        if (! t.light) { g.setColour (t.meterLo.withAlpha (0.25f)); g.fillRoundedRectangle (bar.withWidth (w).expanded (0.f, 1.5f), bar.getHeight() * 0.5f); }
-        g.setGradientFill (grad);
-        g.fillRoundedRectangle (bar.withWidth (w).reduced (1.f), bar.getHeight() * 0.5f - 1.f);
-    }
-}
-
 FooterBar::FooterBar (VocalystProcessor& p)
     : processor (p),
       inKnob ("Input", p.apvts.getParameter (ids::inGain)),

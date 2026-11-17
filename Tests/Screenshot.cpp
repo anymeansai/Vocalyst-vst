@@ -5,6 +5,8 @@
 #include "../Source/Plugin/VocalystEditor.h"
 #include "../Source/AutoKey/AutoKeyProcessor.h"
 #include "../Source/AutoKey/AutoKeyEditor.h"
+#include "../Source/Tune/TuneProcessor.h"
+#include "../Source/Tune/TuneEditor.h"
 #include "../Source/Core/Settings.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -59,6 +61,26 @@ public:
             ak.processBlock (buf, midi);
         }
 
+        vocalyst::TuneProcessor tuneProc;
+        tuneProc.prepareToPlay (44100.0, 512);
+        tuneProc.setKey (9, vocalyst::scales::Minor);
+        {
+            double tph = 0.0;
+            for (int b = 0; b < 400; ++b)
+            {
+                // a slightly flat A3 with vibrato so the tuner display has something to show
+                for (int i = 0; i < 512; ++i)
+                {
+                    const double t = (b * 512 + i) / 44100.0;
+                    const double f = 216.0 * std::pow (2.0, 0.3 * std::sin (2.0 * juce::MathConstants<double>::pi * 5.5 * t) / 12.0);
+                    tph += 2.0 * juce::MathConstants<double>::pi * f / 44100.0;
+                    const float v = 0.3f * (float) (std::sin (tph) + 0.4 * std::sin (2.0 * tph) + 0.2 * std::sin (3.0 * tph));
+                    buf.setSample (0, i, v); buf.setSample (1, i, v);
+                }
+                tuneProc.processBlock (buf, midi);
+            }
+        }
+
         const char* themeNames[] = { "metal", "white", "dark" };
         for (int th = 0; th < 3; ++th)
         {
@@ -81,6 +103,16 @@ public:
             editor->openSettings(); save (*editor, dir.getChildFile (prefix + "settings.png"));
             window->clearContentComponent();
             window.reset();
+
+            {
+                auto tw = std::make_unique<juce::DocumentWindow> ("Vocalyst Tune", juce::Colours::black, 0);
+                auto* te = new vocalyst::TuneEditor (tuneProc);
+                tw->setContentOwned (te, true);
+                tw->setVisible (true);
+                save (*te, dir.getChildFile (prefix + "tuneplugin.png"));
+                te->openSettings(); save (*te, dir.getChildFile (prefix + "tuneplugin_settings.png"));
+                tw->clearContentComponent();
+            }
 
             auto akWindow = std::make_unique<juce::DocumentWindow> ("Auto Key", juce::Colours::black, 0);
             auto* akEditor = new vocalyst::AutoKeyEditor (ak);

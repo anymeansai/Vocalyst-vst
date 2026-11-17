@@ -1,70 +1,21 @@
 #include "VocalystProcessor.h"
 #include "VocalystEditor.h"
+#include "ParamLayout.h"
 
 namespace vocalyst
 {
 
 //==============================================================================
-static juce::String formatValue (const ParamSpec& spec, float v)
-{
-    const juce::String unit (spec.unit);
-    if (unit == "Hz")
-        return v >= 1000.f ? juce::String (v / 1000.f, 2) + " kHz" : juce::String ((int) std::round (v)) + " Hz";
-    if (unit == "ms")
-        return v >= 1000.f ? juce::String (v / 1000.f, 2) + " s" : juce::String (v, v < 10.f ? 1 : 0) + " ms";
-    if (unit == "dB")  return juce::String (v, 1) + " dB";
-    if (unit == ":1")  return juce::String (v, 1) + ":1";
-    if (unit == "%")   return juce::String ((int) std::round (v)) + " %";
-    if (unit == "st")  return (v > 0 ? "+" : "") + juce::String ((int) std::round (v)) + " st";
-    if (unit == "ct")  return juce::String ((int) std::round (v)) + " ct";
-    if (unit == "bit") return juce::String ((int) std::round (v)) + " bit";
-    if (unit.isEmpty() && spec.max - spec.min >= 50.f) return juce::String ((int) std::round (v));
-    return juce::String (v, 2);
-}
-
 juce::AudioProcessorValueTreeState::ParameterLayout VocalystProcessor::createLayout()
 {
     using namespace juce;
-    std::vector<std::unique_ptr<RangedAudioParameter>> params;
-
-    auto makeFloat = [] (const String& id, const String& name, float min, float max, float def, float skew, const char* unit, int step)
-    {
-        NormalisableRange<float> range (min, max, step > 0 ? (float) step : 0.f, skew);
-        const ParamSpec spec { "", "", min, max, def, skew, unit, step, nullptr };
-        return std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, range, def,
-            AudioParameterFloatAttributes().withLabel (unit)
-                .withStringFromValueFunction ([spec] (float v, int) { return formatValue (spec, v); }));
-    };
-
-    for (auto& m : allModules())
-    {
-        params.push_back (std::make_unique<AudioParameterBool> (ParameterID { enableId (m.id), 1 }, String (m.name) + " On", true));
-        for (auto& p : m.params)
-        {
-            const String id = paramId (m.id, p.key);
-            const String name = String (m.name) + " " + p.name;
-            if (p.choices != nullptr)
-            {
-                StringArray choices;
-                choices.addTokens (p.choices, ",", "");
-                params.push_back (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, name, choices, (int) p.def));
-            }
-            else
-            {
-                const ParamSpec spec = p;
-                NormalisableRange<float> range (p.min, p.max, p.step > 0 ? (float) p.step : 0.f, p.skew);
-                params.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, range, p.def,
-                    AudioParameterFloatAttributes().withLabel (p.unit)
-                        .withStringFromValueFunction ([spec] (float v, int) { return formatValue (spec, v); })));
-            }
-        }
-    }
+    using params::makeFloat;
+    params::List params;
+    for (auto& m : allModules()) params::addModule (params, m);
 
     params.push_back (makeFloat (ids::inGain,  "Input",  -24.f, 24.f, 0.f,   1.f, "dB", 0));
     params.push_back (makeFloat (ids::outGain, "Output", -24.f, 24.f, 0.f,   1.f, "dB", 0));
     params.push_back (makeFloat (ids::mix,     "Dry/Wet", 0.f,  100.f, 100.f, 1.f, "%", 0));
-    params.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ids::key, 1 },   "Key",   scales::keyNames(),   0));
-    params.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ids::scale, 1 }, "Scale", scales::scaleNames(), scales::Chromatic));
     params.push_back (makeFloat (ids::macroTune,  "Tune",  0.f,    100.f, 50.f, 1.f, "%", 0));
     params.push_back (makeFloat (ids::macroClean, "Clean", 0.f,    100.f, 50.f, 1.f, "%", 0));
     params.push_back (makeFloat (ids::macroTone,  "Tone",  -100.f, 100.f, 0.f,  1.f, "",  0));
@@ -74,8 +25,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VocalystProcessor::createLay
     params.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::bypass, 1 }, "Bypass", false));
     params.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::match, 1 },  "Loudness Match", false));
     params.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::live, 1 },   "Live (zero latency)", false));
-    for (int i = 0; i < 12; ++i)
-        params.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::note (i), 1 }, "Note " + scales::keyNames()[i], true));
+    params::addKeyAndNotes (params);
     return { params.begin(), params.end() };
 }
 
@@ -152,8 +102,7 @@ void VocalystProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     keyDetector.prepare (sampleRate);
     vocalAnalyzer.prepare (sampleRate);
     meterEngine.prepare (sampleRate);
-    for (auto& d : dryDelay) d.prepare ((int) (0.15 * sampleRate) + 16);
-    dryAlignTarget = 0; dryAlignFrom = 0; dryAlignFade = -1;
+    dryAligner.prepare (sampleRate);
     dryPow = wetPow = 0.f; matchGain = 1.f; matchGainDb.store (0.f);
     inGainSm.reset (sampleRate, 0.02); outGainSm.reset (sampleRate, 0.02); mixSm.reset (sampleRate, 0.02);
     inGainSm.setCurrentAndTargetValue (dsp::dbToGain (pInGain->load()));
@@ -310,33 +259,8 @@ void VocalystProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         matchGainDb.store (dsp::gainToDb (matchGain));
     }
 
-    // The dry signal is delayed by the latency the host compensates for, so bypass and a partial
-    // Dry/Wet blend stay time-aligned. When that latency changes (Tune on/off, Live mode) the dry
-    // tap crossfades over 256 samples instead of jumping.
-    if (dryAlignTarget != reportedLatency && dryAlignFade < 0) { dryAlignFrom = dryAlignTarget; dryAlignTarget = reportedLatency; dryAlignFade = 0; }
-    {
-        const int fadeStart = dryAlignFade;
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            auto* d = dry.getWritePointer (ch);
-            int fade = fadeStart;
-            for (int i = 0; i < n; ++i)
-            {
-                auto& line = dryDelay[ch];
-                line.push (d[i]);
-                float v = dryAlignTarget > 0 ? line.read ((float) dryAlignTarget) : d[i];
-                if (fade >= 0)
-                {
-                    const float from = dryAlignFrom > 0 ? line.read ((float) dryAlignFrom) : d[i];
-                    const float t = (float) fade / (float) kDryFadeLen;
-                    v = from + (v - from) * t;
-                    if (++fade >= kDryFadeLen) fade = -1;
-                }
-                d[i] = v;
-            }
-            if (ch == 1) dryAlignFade = fade;
-        }
-    }
+    // dry path: delayed by the latency the host compensates for (bypass and Dry/Wet stay aligned)
+    dryAligner.process (dry.getWritePointer (0), dry.getWritePointer (1), n, reportedLatency);
     if (bypassed)
     {
         work.copyFrom (0, 0, dry, 0, 0, n);

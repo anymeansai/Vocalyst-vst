@@ -55,7 +55,7 @@ void PitchGraph::paint (juce::Graphics& g)
 {
     auto& t = theme();
     const bool lcd = t.metal;
-    auto area = getLocalBounds().toFloat().reduced (10.f);   // the TUNE page draws the card around this
+    auto area = getLocalBounds().toFloat().reduced (10.f);   // the page draws the card around this
     if (lcd) drawLcdBox (g, area);
     else
     {
@@ -64,18 +64,75 @@ void PitchGraph::paint (juce::Graphics& g)
         g.setColour (t.border);
         g.drawRoundedRectangle (area.reduced (0.5f), 10.f, 1.f);
     }
-    const juce::Colour lineOn  = lcd ? juce::Colours::white.withAlpha (0.22f) : t.dim.withAlpha (0.45f);
-    const juce::Colour lineOff = lcd ? juce::Colours::white.withAlpha (0.07f) : t.border;
-    const juce::Colour textOn  = lcd ? lcdTextColour().withAlpha (0.9f) : t.text.withAlpha (0.8f);
-    const juce::Colour textOff = lcd ? juce::Colours::white.withAlpha (0.35f) : t.dim.withAlpha (0.5f);
-    const juce::Colour inCol   = lcd ? juce::Colours::white.withAlpha (0.45f) : t.dim.withAlpha (0.8f);
-    const juce::Colour outCol  = lcd ? lcdTextColour() : t.accent2;
+    const juce::Colour ink      = lcd ? lcdTextColour() : t.text;
+    const juce::Colour inkDim   = lcd ? juce::Colours::white.withAlpha (0.45f) : t.dim;
+    const juce::Colour laneOn   = lcd ? juce::Colours::white.withAlpha (0.055f) : t.text.withAlpha (t.light ? 0.045f : 0.05f);
+    const juce::Colour lineOn   = lcd ? juce::Colours::white.withAlpha (0.16f) : t.dim.withAlpha (0.35f);
+    const juce::Colour lineOff  = lcd ? juce::Colours::white.withAlpha (0.06f) : t.border;
+    const juce::Colour inCol    = lcd ? juce::Colours::white.withAlpha (0.5f) : t.dim.withAlpha (0.85f);
+    const juce::Colour outCol   = lcd ? lcdTextColour() : t.accent2;
 
-    auto& trace = processor.pitchTrace();
+    auto& trace = host.tunePitchTrace();
     const int head = trace.head.load();
     const int n = PitchTrace::size;
+    const int mask = host.tuneNoteMask() == 0 ? 0xFFF : host.tuneNoteMask();
+    const float inNow = trace.inNow.load(), outNow = trace.outNow.load();
+    const bool voiced = inNow > 0.f;
+    const int target = voiced ? scales::nearestNoteInMask (inNow, mask) : -1;
+    auto noteName = [] (int m) { return scales::keyNames()[(m % 12 + 12) % 12] + juce::String (m / 12 - 1); };
 
-    // auto-centre on the recent sung pitch
+    // ---- readout strip: sung note, cents meter, corrected note
+    auto strip = area.removeFromTop (52.f).reduced (14.f, 8.f);
+    {
+        auto left = strip.removeFromLeft (120.f);
+        g.setColour (voiced ? ink : inkDim);
+        g.setFont (fontBold (26.f));
+        g.drawText (voiced ? noteName (target) : juce::String ("--"), left.removeFromLeft (62.f).toNearestInt(), juce::Justification::centredLeft);
+        const float cents = voiced ? (inNow - (float) target) * 100.f : 0.f;
+        needle += 0.35f * (cents - needle);
+        g.setFont (font (12.f, true));
+        g.setColour (inkDim);
+        g.drawText (voiced ? (cents >= 0.f ? "+" : "") + juce::String ((int) std::lround (cents)) + " ct" : juce::String ("no pitch"),
+                    left.toNearestInt(), juce::Justification::centredLeft);
+
+        auto right = strip.removeFromRight (130.f);
+        g.setFont (fontLabel (10.f));
+        g.setColour (inkDim);
+        g.drawText ("OUT", right.removeFromLeft (30.f).toNearestInt(), juce::Justification::centredLeft);
+        g.setFont (fontBold (17.f));
+        g.setColour (voiced ? outCol : inkDim);
+        g.drawText (voiced && outNow > 0.f ? noteName ((int) std::lround (outNow)) : juce::String ("--"), right.removeFromLeft (44.f).toNearestInt(), juce::Justification::centredLeft);
+        g.setFont (font (11.f));
+        g.setColour (inkDim);
+        g.drawText (voiced ? juce::String (trace.inHz.load(), 1) + " Hz" : juce::String(), right.toNearestInt(), juce::Justification::centredRight);
+
+        // cents meter: -50 .. +50 around the note being corrected to
+        auto bar = strip.reduced (10.f, 0.f).withSizeKeepingCentre (strip.getWidth() - 20.f, 6.f);
+        g.setColour (lcd ? juce::Colours::white.withAlpha (0.12f) : t.track);
+        g.fillRoundedRectangle (bar, 3.f);
+        g.setColour (inkDim);
+        for (int k = -2; k <= 2; ++k)
+        {
+            const float x = bar.getCentreX() + (float) k * bar.getWidth() * 0.25f;
+            g.fillRect (x - 0.5f, bar.getY() - (k == 0 ? 6.f : 3.f), 1.f, bar.getHeight() + (k == 0 ? 12.f : 6.f));
+        }
+        if (voiced)
+        {
+            const float c = juce::jlimit (-50.f, 50.f, needle);
+            const float x = bar.getCentreX() + c / 50.f * bar.getWidth() * 0.5f;
+            const float a = std::abs (needle);
+            const juce::Colour col = a <= 10.f ? t.ok : (a <= 30.f ? t.meterMid : t.danger);
+            g.setColour (col.withAlpha (0.3f)); g.fillEllipse (x - 9.f, bar.getCentreY() - 9.f, 18.f, 18.f);
+            g.setColour (col);                  g.fillEllipse (x - 5.5f, bar.getCentreY() - 5.5f, 11.f, 11.f);
+            // where the corrected pitch lands
+            const float oc = juce::jlimit (-50.f, 50.f, (outNow - std::round (outNow)) * 100.f);
+            const float ox = bar.getCentreX() + oc / 50.f * bar.getWidth() * 0.5f;
+            juce::Path tri; tri.addTriangle (ox - 5.f, bar.getBottom() + 11.f, ox + 5.f, bar.getBottom() + 11.f, ox, bar.getBottom() + 3.f);
+            g.setColour (outCol); g.fillPath (tri);
+        }
+    }
+
+    // ---- note lanes
     float sum = 0.f; int cnt = 0;
     for (int i = 0; i < 120; ++i)
     {
@@ -84,60 +141,50 @@ void PitchGraph::paint (juce::Graphics& g)
     }
     if (cnt > 0) centre += 0.1f * (sum / (float) cnt - centre);
     const float span = 14.f;   // semitones shown top to bottom
+    const float lane = (area.getHeight() - 20.f) / span;
     auto yFor = [&] (float midi) { return area.getBottom() - 10.f - ((midi - (centre - span * 0.5f)) / span) * (area.getHeight() - 20.f); };
-    const int mask = processor.getNoteMask();
-
-    // note lines
-    g.setFont (font (10.f, true));
-    for (int m = (int) std::floor (centre - span * 0.5f); m <= (int) std::ceil (centre + span * 0.5f); ++m)
     {
-        const bool allowed = (mask >> ((m % 12 + 12) % 12)) & 1;
-        const float y = yFor ((float) m);
-        if (y < area.getY() + 4.f || y > area.getBottom() - 4.f) continue;
-        g.setColour (allowed ? lineOn : lineOff);
-        g.drawHorizontalLine ((int) y, area.getX() + 6.f, area.getRight() - 44.f);
-        g.setColour (allowed ? textOn : textOff);
-        g.drawText (scales::keyNames()[(m % 12 + 12) % 12] + juce::String (m / 12 - 1), (int) area.getRight() - 40, (int) y - 7, 36, 14, juce::Justification::centredLeft);
-    }
+        juce::Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (area.reduced (1.f).toNearestInt());
+        g.setFont (font (10.f, true));
+        for (int m = (int) std::floor (centre - span * 0.5f) - 1; m <= (int) std::ceil (centre + span * 0.5f) + 1; ++m)
+        {
+            const bool allowed = (mask >> ((m % 12 + 12) % 12)) & 1;
+            const float y = yFor ((float) m);
+            juce::Rectangle<float> band (area.getX() + 6.f, y - lane * 0.5f + 1.f, area.getWidth() - 52.f, lane - 2.f);
+            if (m == target)      { g.setColour (outCol.withAlpha (lcd ? 0.20f : 0.16f)); g.fillRoundedRectangle (band, 3.f); }
+            else if (allowed)     { g.setColour (laneOn); g.fillRoundedRectangle (band, 3.f); }
+            g.setColour (allowed ? lineOn : lineOff);
+            g.fillRect (band.getX(), y - 0.5f, band.getWidth(), 1.f);
+            g.setColour (m == target ? outCol : (allowed ? ink.withAlpha (0.8f) : inkDim.withAlpha (0.5f)));
+            g.drawText (noteName (m), (int) area.getRight() - 40, (int) y - 7, 36, 14, juce::Justification::centredLeft);
+        }
 
-    // traces: oldest on the left
-    const float w = area.getWidth() - 50.f;
-    juce::Path inPath, outPath;
-    bool inOpen = false, outOpen = false;
-    for (int i = 0; i < n; ++i)
-    {
-        const int idx = (head + i) % n;
-        const float x = area.getX() + 6.f + (float) i / (float) (n - 1) * w;
-        const float vi = trace.inMidi[(size_t) idx].load(), vo = trace.outMidi[(size_t) idx].load();
-        if (vi > 0.f) { if (inOpen) inPath.lineTo (x, yFor (vi)); else { inPath.startNewSubPath (x, yFor (vi)); inOpen = true; } } else inOpen = false;
-        if (vo > 0.f) { if (outOpen) outPath.lineTo (x, yFor (vo)); else { outPath.startNewSubPath (x, yFor (vo)); outOpen = true; } } else outOpen = false;
+        // traces: oldest on the left
+        const float w = area.getWidth() - 56.f;
+        juce::Path inPath, outPath;
+        bool inOpen = false, outOpen = false;
+        for (int i = 0; i < n; ++i)
+        {
+            const int idx = (head + i) % n;
+            const float x = area.getX() + 6.f + (float) i / (float) (n - 1) * w;
+            const float vi = trace.inMidi[(size_t) idx].load(), vo = trace.outMidi[(size_t) idx].load();
+            if (vi > 0.f) { if (inOpen) inPath.lineTo (x, yFor (vi)); else { inPath.startNewSubPath (x, yFor (vi)); inOpen = true; } } else inOpen = false;
+            if (vo > 0.f) { if (outOpen) outPath.lineTo (x, yFor (vo)); else { outPath.startNewSubPath (x, yFor (vo)); outOpen = true; } } else outOpen = false;
+        }
+        g.setColour (inCol);
+        g.strokePath (inPath, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (outCol.withAlpha (0.25f));
+        g.strokePath (outPath, juce::PathStrokeType (5.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (outCol);
+        g.strokePath (outPath, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
-    g.setColour (inCol);
-    g.strokePath (inPath, juce::PathStrokeType (1.4f));
-    g.setColour (outCol);
-    g.strokePath (outPath, juce::PathStrokeType (2.0f));
-
-    // readout
-    const float inNow = trace.inNow.load(), outNow = trace.outNow.load();
-    juce::String text = "no pitch";
-    if (inNow > 0.f)
-    {
-        const int ni = (int) std::lround (inNow);
-        const int cents = (int) std::lround ((inNow - (float) ni) * 100.f);
-        const int no = (int) std::lround (outNow);
-        text = "IN  " + scales::keyNames()[(ni % 12 + 12) % 12] + juce::String (ni / 12 - 1) + " " + (cents >= 0 ? "+" : "") + juce::String (cents) + " ct"
-             + "     OUT  " + scales::keyNames()[(no % 12 + 12) % 12] + juce::String (no / 12 - 1) + "  (" + juce::String (trace.inHz.load(), 1) + " Hz in)";
-    }
-    g.setColour (lcd ? juce::Colours::black.withAlpha (0.35f) : t.surface.withAlpha (0.9f));
-    g.fillRoundedRectangle (area.getX() + 8.f, area.getY() + 8.f, 360.f, 20.f, 5.f);
-    g.setColour (lcd ? lcdTextColour() : t.text);
-    g.setFont (font (12.f, true));
-    g.drawText (text, (int) area.getX() + 16, (int) area.getY() + 8, 350, 20, juce::Justification::centredLeft);
 }
 
 //==============================================================================
-TuneView::TuneView (VocalystProcessor& p) : processor (p), graph (p)
+TuneView::TuneView (TuneHost& h) : host (h), graph (h)
 {
+    auto& state = host.tuneState();
     title.setText ("TUNE", juce::dontSendNotification);
     addAndMakeVisible (title);
     hint.setText ("Pick the song key (or pull it from Vocalyst Auto Key), click keys to allow or forbid notes, then set how hard it corrects.", juce::dontSendNotification);
@@ -153,57 +200,76 @@ TuneView::TuneView (VocalystProcessor& p) : processor (p), graph (p)
     juce::StringArray ranges; ranges.addTokens ("Auto,Soprano,Alto / Tenor,Low Male,Bass", ",", "");
     for (int i = 0; i < ranges.size(); ++i) rangeBox.addItem (ranges[i], i + 1);
     addAndMakeVisible (keyBox); addAndMakeVisible (scaleBox); addAndMakeVisible (rangeBox);
-    if (auto* kp = processor.apvts.getParameter (ids::key))   keyAtt   = std::make_unique<juce::ComboBoxParameterAttachment> (*kp, keyBox);
-    if (auto* sp = processor.apvts.getParameter (ids::scale)) scaleAtt = std::make_unique<juce::ComboBoxParameterAttachment> (*sp, scaleBox);
-    if (auto* rp = processor.apvts.getParameter (paramId (ModuleId::Tune, "range"))) rangeAtt = std::make_unique<juce::ComboBoxParameterAttachment> (*rp, rangeBox);
+    if (auto* kp = state.getParameter (ids::key))   keyAtt   = std::make_unique<juce::ComboBoxParameterAttachment> (*kp, keyBox);
+    if (auto* sp = state.getParameter (ids::scale)) scaleAtt = std::make_unique<juce::ComboBoxParameterAttachment> (*sp, scaleBox);
+    if (auto* rp = state.getParameter (paramId (ModuleId::Tune, "range"))) rangeAtt = std::make_unique<juce::ComboBoxParameterAttachment> (*rp, rangeBox);
 
     static const bool blackKeys[12] = { false, true, false, true, false, false, true, false, true, false, true, false };
     for (int i = 0; i < 12; ++i)
     {
         auto k = std::make_unique<NoteKey> (i, blackKeys[i]);
         addAndMakeVisible (*k);
-        if (auto* np = processor.apvts.getParameter (ids::note (i)))
+        if (auto* np = state.getParameter (ids::note (i)))
             keyAtts.push_back (std::make_unique<juce::ButtonParameterAttachment> (*np, *k));
         keys.push_back (std::move (k));
     }
     for (auto& k : keys) if (k->black()) k->toFront (false);
 
     midiBtn.setClickingTogglesState (true);
+    midiBtn.setTooltip ("Held MIDI notes become the only notes Tune may snap to");
     addAndMakeVisible (midiBtn);
-    if (auto* mp = processor.apvts.getParameter (paramId (ModuleId::Tune, "midi")))
+    if (auto* mp = state.getParameter (paramId (ModuleId::Tune, "midi")))
         midiAtt = std::make_unique<juce::ButtonParameterAttachment> (*mp, midiBtn);
 
     for (auto* b : { &naturalBtn, &tightBtn, &hardBtn }) addAndMakeVisible (b);
+    naturalBtn.setTooltip ("Slow retune that keeps vibrato and slides");
+    tightBtn.setTooltip ("Modern pop / R&B: quick but still human");
+    hardBtn.setTooltip ("Instant snap: the classic hard-tuned effect");
     naturalBtn.onClick = [this] { applyQuick (120.f, 40.f, 20.f); };
     tightBtn.onClick   = [this] { applyQuick (20.f, 0.f, 0.f); };
     hardBtn.onClick    = [this] { applyQuick (0.f, 0.f, 0.f); };
 
+    for (auto* b : { &engineModern, &engineClassic }) { b->getProperties().set ("segment", true); addAndMakeVisible (b); }
+    engineModern.setTooltip ("Modern: the voice's formants stay put while the pitch moves, so corrections and transposes sound natural");
+    engineClassic.setTooltip ("Classic: formants move with the pitch, the vintage hard-tune character");
+    engineModern.onClick  = [this] { setEngine (0); };
+    engineClassic.onClick = [this] { setEngine (1); };
+
     addBtn.getProperties().set ("primary", true);
-    addBtn.onClick = [this] { auto order = processor.getChainOrder(); processor.addModule (ModuleId::Tune, order.empty() ? -1 : juce::jmin (1, (int) order.size())); };
-    addAndMakeVisible (addBtn);
+    addBtn.onClick = [this] { host.makeTuneAvailable(); refresh(); };
+    addChildComponent (addBtn);
     notInChain.setText ("Tune is not in the signal chain yet.", juce::dontSendNotification);
-    addAndMakeVisible (notInChain);
+    addChildComponent (notInChain);
 
     power.setClickingTogglesState (true);
+    power.setTooltip ("Pitch correction on / off");
     addAndMakeVisible (power);
-    if (auto* pp = processor.apvts.getParameter (enableId (ModuleId::Tune)))
+    if (auto* pp = state.getParameter (enableId (ModuleId::Tune)))
         powerAtt = std::make_unique<juce::ButtonParameterAttachment> (*pp, power);
 
-    for (const char* key : { "amount", "speed", "humanize", "flex", "vibrato", "transpose" })
+    struct K { const char* key; const char* tip; };
+    for (auto k : { K { "amount", "How far each note is pulled toward the target" },
+                    K { "speed", "How fast a note is pulled in. 0 ms is the hard-tune effect" },
+                    K { "humanize", "Slower correction on held notes so long vowels stay natural" },
+                    K { "flex", "Notes further than this from the scale are left alone for expression" },
+                    K { "vibrato", "Scale the singer's own vibrato: 0 % flattens it, 200 % doubles it" },
+                    K { "transpose", "Shift the whole part in semitones" },
+                    K { "formant", "Modern engine only. Move the vocal tract: up is smaller and brighter, down is larger and darker" },
+                    K { "detune", "Tuning reference in cents, for songs that are not at A = 440 Hz" },
+                    K { "tracking", "Higher is choosier about what counts as a pitched note; lower follows breathy or noisy voices" } })
     {
-        auto* spec = findParam (ModuleId::Tune, key);
-        auto knob = std::make_unique<Knob> (spec != nullptr ? spec->name : key, processor.apvts.getParameter (paramId (ModuleId::Tune, key)),
+        auto* spec = findParam (ModuleId::Tune, k.key);
+        auto knob = std::make_unique<Knob> (spec != nullptr ? spec->name : k.key, state.getParameter (paramId (ModuleId::Tune, k.key)),
                                             [] { return categoryAccent (ModuleCategory::Clean); });
+        knob->slider.setTooltip (k.tip);
         addAndMakeVisible (*knob);
         knobs.push_back (std::move (knob));
     }
     addAndMakeVisible (graph);
     lookAndFeelChanged();
-    processor.addVocalystListener (this);
     refresh();
+    startTimerHz (5);
 }
-
-TuneView::~TuneView() { processor.removeVocalystListener (this); }
 
 void TuneView::lookAndFeelChanged()
 {
@@ -224,16 +290,37 @@ void TuneView::lookAndFeelChanged()
 
 void TuneView::applyQuick (float speed, float humanize, float flex)
 {
-    auto set = [this] (const char* key, float v) { if (auto* p = processor.apvts.getParameter (paramId (ModuleId::Tune, key))) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+    auto set = [this] (const char* key, float v) { if (auto* p = host.tuneState().getParameter (paramId (ModuleId::Tune, key))) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
     set ("speed", speed); set ("humanize", humanize); set ("flex", flex); set ("amount", 100.f);
+}
+
+void TuneView::setEngine (int index)
+{
+    if (auto* p = host.tuneState().getParameter (paramId (ModuleId::Tune, "engine")))
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) index));
+    refresh();
 }
 
 void TuneView::refresh()
 {
-    const bool inChain = processor.isInChain (ModuleId::Tune);
-    addBtn.setVisible (! inChain);
-    notInChain.setVisible (! inChain);
-    repaint();
+    const bool nowAvailable = host.tuneAvailable();
+    int engine = 0;
+    if (auto* raw = host.tuneState().getRawParameterValue (paramId (ModuleId::Tune, "engine"))) engine = (int) std::round (raw->load());
+    if (engine != shownEngine)
+    {
+        shownEngine = engine;
+        engineModern.setActive (engine == 0);
+        engineClassic.setActive (engine == 1);
+        if (knobs.size() > 6) knobs[6]->setEnabled (engine == 0);   // Formant only exists in the Modern engine
+    }
+    if (nowAvailable != available || addBtn.isVisible() == nowAvailable)
+    {
+        available = nowAvailable;
+        addBtn.setVisible (! available);
+        notInChain.setVisible (! available);
+        resized();
+        repaint();
+    }
 }
 
 void TuneView::paint (juce::Graphics& g)
@@ -241,21 +328,25 @@ void TuneView::paint (juce::Graphics& g)
     auto& t = theme();
     auto r = getLocalBounds().reduced (14, 10);
     r.removeFromTop (44);
-    auto left = r.removeFromLeft (330);
+    auto left = r.removeFromLeft (leftW);
     drawPanel (g, left.toFloat(), true);
     r.removeFromLeft (10);
-    auto right = r.removeFromRight (300);
+    auto right = r.removeFromRight (rightW);
     drawPanel (g, right.toFloat(), true);
     r.removeFromRight (10);
-    drawSectionLabel (g, "Pitch  -  sung (grey) vs corrected", r.removeFromTop (18));
+    drawSectionLabel (g, "Tuner  -  sung (grey) and corrected", r.removeFromTop (18));
     drawPanel (g, r.toFloat());
 
-    drawSectionLabel (g, "Notes Vocalyst may snap to  -  click to toggle", left.reduced (24, 14).withTrimmedTop (106).removeFromTop (14));
+    drawSectionLabel (g, "Notes  -  click to allow or forbid", left.reduced (24, 14).withTrimmedTop (106).removeFromTop (14));
     g.setColour (t.dim);
     g.setFont (font (11.f));
     auto legend = left.reduced (24, 14).withTrimmedTop (290);
-    g.drawFittedText ("NATURAL  slow retune, keeps vibrato and slides, forgives off notes.\nTIGHT  modern pop/R&B: quick, still human.\nHARD  instant snap, the classic hard-tuned effect.\n\nAmount  how far toward the note.   Retune Speed  how fast.\nHumanize  slows down on held notes.   Flex-Tune  leaves notes further than this alone.\nVibrato  scale the singer's own vibrato.   Transpose  shift the whole part.\nFollow MIDI  held MIDI notes become the allowed notes.", legend, juce::Justification::topLeft, 12);
+    g.drawFittedText ("NATURAL keeps vibrato and slides.  TIGHT is modern pop.  HARD is the instant-snap effect.\n\n"
+                      "MODERN keeps the voice's formants in place, so even large shifts sound like the same singer. CLASSIC moves them with the pitch for the vintage sound.\n\n"
+                      "LIVE in the footer removes all latency for tracking.",
+                      legend, juce::Justification::topLeft, 12);
     drawSectionLabel (g, "Correction", right.reduced (24, 14).removeFromTop (14));
+    if (! engineTrack.isEmpty()) drawSegmentTrack (g, engineTrack.toFloat());
 }
 
 void TuneView::resized()
@@ -265,26 +356,25 @@ void TuneView::resized()
     title.setBounds (head.removeFromTop (16));
     hint.setBounds (head.removeFromTop (18));
 
-    auto left = r.removeFromLeft (330).reduced (24, 14);
+    auto left = r.removeFromLeft (leftW).reduced (24, 14);
     auto row = left.removeFromTop (18);
-    keyLabel.setBounds (row.removeFromLeft (90)); row.removeFromLeft (8); scaleLabel.setBounds (row);
+    keyLabel.setBounds (row.removeFromLeft (86)); row.removeFromLeft (8); scaleLabel.setBounds (row);
     row = left.removeFromTop (30);
-    keyBox.setBounds (row.removeFromLeft (90)); row.removeFromLeft (8); scaleBox.setBounds (row);
+    keyBox.setBounds (row.removeFromLeft (86)); row.removeFromLeft (8); scaleBox.setBounds (row);
     left.removeFromTop (8);
     row = left.removeFromTop (18);
     rangeLabel.setBounds (row);
     row = left.removeFromTop (30);
-    rangeBox.setBounds (row.removeFromLeft (150)); row.removeFromLeft (8); midiBtn.setBounds (row.reduced (0, 1));
+    rangeBox.setBounds (row.removeFromLeft (118)); row.removeFromLeft (8); midiBtn.setBounds (row.reduced (0, 1));
     left.removeFromTop (20);
     auto kb = left.removeFromTop (110);
-    // white keys
     static const int whites[7] = { 0, 2, 4, 5, 7, 9, 11 };
     static const int blacks[5] = { 1, 3, 6, 8, 10 };
     const int ww = kb.getWidth() / 7;
     for (int i = 0; i < 7; ++i) keys[(size_t) whites[i]]->setBounds (kb.getX() + i * ww, kb.getY(), ww, kb.getHeight());
-    const int bw = (int) (ww * 0.62f);
+    const int bw = (int) ((float) ww * 0.62f);
     static const float blackPos[5] = { 1.f, 2.f, 4.f, 5.f, 6.f };
-    for (int i = 0; i < 5; ++i) keys[(size_t) blacks[i]]->setBounds (kb.getX() + (int) (blackPos[i] * (float) ww) - bw / 2, kb.getY(), bw, (int) (kb.getHeight() * 0.6f));
+    for (int i = 0; i < 5; ++i) keys[(size_t) blacks[i]]->setBounds (kb.getX() + (int) (blackPos[i] * (float) ww) - bw / 2, kb.getY(), bw, (int) ((float) kb.getHeight() * 0.6f));
     left.removeFromTop (12);
     row = left.removeFromTop (30);
     const int qw = (row.getWidth() - 12) / 3;
@@ -293,19 +383,29 @@ void TuneView::resized()
     hardBtn.setBounds (row);
 
     r.removeFromLeft (10);
-    auto right = r.removeFromRight (300).reduced (24, 14);
+    auto right = r.removeFromRight (rightW).reduced (24, 14);
     right.removeFromTop (18);
     auto prow = right.removeFromTop (30);
-    power.setBounds (prow.removeFromLeft (26).withSizeKeepingCentre (22, 22));
+    power.setBounds (prow.removeFromLeft (26).withSizeKeepingCentre (24, 24));
     prow.removeFromLeft (8);
+    engineTrack = prow.removeFromRight (176);
+    auto seg = engineTrack.reduced (3, 3);
+    engineModern.setBounds (seg.removeFromLeft (seg.getWidth() / 2));
+    engineClassic.setBounds (seg);
     notInChain.setBounds (prow);
     right.removeFromTop (6);
-    addBtn.setBounds (right.removeFromTop (30));
-    right.removeFromTop (8);
-    const int kw = right.getWidth() / 2;
-    const int kh = juce::jmin (120, right.getHeight() / 3);
+    if (! available)
+    {
+        notInChain.setBounds (right.removeFromTop (18));
+        addBtn.setBounds (right.removeFromTop (30));
+        right.removeFromTop (8);
+    }
+    const int cols = 3;
+    const int rows = ((int) knobs.size() + cols - 1) / cols;
+    const int kw = right.getWidth() / cols;
+    const int kh = juce::jmin (124, right.getHeight() / juce::jmax (1, rows));
     for (size_t i = 0; i < knobs.size(); ++i)
-        knobs[i]->setBounds (right.getX() + (int) (i % 2) * kw, right.getY() + (int) (i / 2) * kh, kw, kh);
+        knobs[i]->setBounds (right.getX() + (int) (i % (size_t) cols) * kw, right.getY() + (int) (i / (size_t) cols) * kh, kw, kh);
 
     r.removeFromRight (10);
     r.removeFromTop (18);

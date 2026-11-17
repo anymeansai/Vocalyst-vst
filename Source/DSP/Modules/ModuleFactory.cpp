@@ -85,6 +85,8 @@ public:
         const float vibrato   = p (4) * 0.01f;
         const float transpose = std::round (p (5));
         const int   range     = (int) std::round (p (6));
+        const float detune    = p (9) * 0.01f;                       // tuning reference offset in semitones
+        const float minConf   = 0.30f + 0.005f * p (10);              // Tracking: 0 % relaxed (0.30) .. 100 % choosy (0.80)
         const float hopSec    = (float) detector.hopSamples() / (float) sr;
 
         if (range != lastRange)
@@ -112,9 +114,9 @@ public:
             if (detector.hasNewEstimate())
             {
                 const float f = detector.frequencyHz();
-                if (f > 0.f && detector.confidence() > 0.55f)
+                if (f > 0.f && detector.confidence() > minConf)
                 {
-                    const float midi = hzToMidi (f);
+                    const float midi = hzToMidi (f) - detune;           // pitch on the detuned grid
                     if (! voiced || silentTime > 0.2f) midiSlow = midi;
                     voiced = true; silentTime = 0.f;
                     midiSlow += 0.3f * (midi - midiSlow);                 // ~70 ms trend of the sung pitch
@@ -134,7 +136,7 @@ public:
                     if (info.trace != nullptr)
                     {
                         info.trace->inHz.store (f);
-                        info.trace->push (midi, midi + correction + vibOffset + transpose);
+                        info.trace->push (midi + detune, midi + detune + correction + vibOffset + transpose);
                     }
                 }
                 else

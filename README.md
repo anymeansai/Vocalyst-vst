@@ -1,7 +1,8 @@
 # Vocalyst
 
-**Vocalyst** is an open-source vocal plugin: one plugin that takes a raw vocal to a finished mix in seconds, plus the
-free **Vocalyst Auto Key** companion that finds the song key for you.
+**Vocalyst** is a vocal plugin: one plugin that takes a raw vocal to a finished mix in seconds.
+It ships with **Vocalyst Tune**, the same pitch corrector as a plugin of its own, and the free
+**Vocalyst Auto Key** companion that finds the song key for you.
 
 Built with [JUCE 8](https://juce.com). Ships as **VST3**, **AU** (macOS) and **Standalone**; **AAX** builds when
 you point CMake at an AAX SDK.
@@ -27,7 +28,7 @@ Three switchable skins (Settings > Theme): **Brushed Metal**, **White** and **Da
 - **Presets**: a fresh instance opens on *Pop - Radio Ready*, a complete tuned and polished chain. Three Init presets (empty, a hygiene-only clean chain, and a full chain with every tool set neutral) to build your own sound from, plus 59 main-vocal and 37 ad-lib chains grouped by genre (Pop, R&B, Trap, Rage, Hip-Hop, Soul, Afrobeats, Indie, Hyperpop, Plugg). Every preset is a full effect chain you can open and edit. A NEW CHAIN button in the browser starts from scratch.
 - **29 vocal effects in one plugin**: add, remove and drag effects into any order, with per-module bypass. Every effect has its own PRESET menu with professional starting points (Gentle / Medium / Strong de-essing, Vocal Lead / Smooth / Punchy / Parallel compression, Vocal Plate / Hall reverb, Eighth Pop / Dotted Throw delay and so on).
 - **Simple and Advanced mode**: Simple gives six macros (Tune, Clean, Tone, Drive, Width, Space) that bend the loaded preset without editing it. Advanced exposes every parameter of every effect.
-- **Tune page**: real-time pitch correction with its own tab. Pick key and scale, click keys on a keyboard to allow or forbid individual notes, choose the voice range, and shape it with Amount, Retune Speed, Humanize, Flex-Tune (leave far-off notes expressive), Vibrato (scale the singer's own vibrato) and Transpose. NATURAL / TIGHT / HARD shortcuts, a scrolling sung-vs-corrected pitch graph, and optional MIDI control where held notes become the allowed notes. Latency is reported only while Tune is active.
+- **Tune**: real-time pitch correction, as a tab inside Vocalyst and as the separate **Vocalyst Tune** plugin (same engine, same page). Pick key and scale, click keys to allow or forbid notes, choose the voice range, and shape it with Amount, Retune Speed, Humanize, Flex-Tune, Vibrato, Transpose, Formant, Detune (tuning reference) and Tracking. Two engines: **Modern** keeps the voice's formants in place so corrections and transposes still sound like the same singer; **Classic** moves them with the pitch for the vintage hard-tune sound. NATURAL / TIGHT / HARD shortcuts, a tuner display with a cents meter, note lanes and sung-vs-corrected curves, and MIDI control where held notes become the allowed notes.
 - **Auto Key**: a chroma-based key finder inside Vocalyst (detect from the vocal itself) **and** the separate *Vocalyst Auto Key* plugin for the instrumental or master bus, linked to Vocalyst through a small shared file so the key follows automatically.
 - **Analyze**: measures the raw vocal while the song plays (noise floor, loudness percentiles, crest factor, plosives, sibilance level, long-term spectrum with tilt, resonances and harshness) and proposes Low Cut, Gate, De-Esser, Compressor/Glue and EQ settings with the reasoning for each, applied in one click.
 - **Meters**: toggleable strip with an input-vs-output spectrum analyzer and stereo width per band (8 bands, phase problems shown in red), plus input/output loudness.
@@ -119,7 +120,12 @@ Source/AutoKey     Vocalyst Auto Key processor + editor
 Tests              offline test runner and headless screenshot tool
 ```
 
+## Activation
+
+License activation is built in but switched off: the plug-ins run unlocked until a license
+server is configured. See [docs/LICENSING.md](docs/LICENSING.md).
+
 ## License
 
-Source code in this repository is released under the **GNU AGPLv3**, matching the JUCE 8 open-source license.
-JUCE itself is (c) Raw Material Software and is downloaded at configure time under its own license.
+Proprietary, closed source. Copyright (c) 2026 Any Means Audio, all rights reserved. See [LICENSE](LICENSE).
+JUCE is (c) Raw Material Software and is downloaded at configure time under its own license; Inter is under the SIL OFL.

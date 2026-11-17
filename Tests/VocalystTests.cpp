@@ -7,6 +7,7 @@
 #include "../Source/Core/KeyDetector.h"
 #include "../Source/Core/MeterEngine.h"
 #include "../Source/Core/License.h"
+#include "../Source/Tune/TuneProcessor.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <juce_events/juce_events.h>
 #include <juce_dsp/juce_dsp.h>
@@ -860,6 +861,71 @@ static void testLicense()
     dir.deleteRecursively();
 }
 
+static void testTunePlugin()
+{
+    std::cout << "Vocalyst Tune (standalone tuner plugin)\n";
+    const double sr = 44100.0; const int block = 512;
+    TuneProcessor t;
+    auto setParam = [&t] (const juce::String& id, float v) { auto* prm = t.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); };
+    CHECK (t.apvts.getParameter ("tune_amount") != nullptr && t.apvts.getParameter ("tune_formant") != nullptr && t.apvts.getParameter (ids::key) != nullptr
+           && t.apvts.getParameter ("comp_thresh") == nullptr, "exposes only the tuner's parameters");
+    t.prepareToPlay (sr, block);
+    t.setKey (9, scales::Minor);                         // A minor: A B C D E F G
+    CHECK (t.getNoteMask() == scales::maskForKey (9, scales::Minor), "key and scale set the allowed notes");
+    setParam ("tune_speed", 0.f); setParam ("tune_amount", 100.f);
+    juce::AudioBuffer<float> buf (2, block); juce::MidiBuffer midi; double phase = 0.0;
+    std::vector<float> out;
+    for (int b = 0; b < 400; ++b) { fillSine (buf, 226.0, sr, phase, 0.4f); t.processBlock (buf, midi); for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]); }
+    const float f = measurePitch (out, sr, (int) sr);
+    CHECK (std::abs (f - 220.f) < 2.5f, "226 Hz corrected to " + juce::String (f, 2) + " Hz in A minor");
+    CHECK (t.currentLatencySamples() > 0, "studio latency reported (" + juce::String (t.currentLatencySamples()) + " smp)");
+
+    // G#3 (207.65 Hz) is not in A minor: it must be pulled to a neighbour (G or A)
+    out.clear();
+    for (int b = 0; b < 400; ++b) { fillSine (buf, 207.65, sr, phase, 0.4f); t.processBlock (buf, midi); for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]); }
+    const float g = measurePitch (out, sr, (int) sr);
+    CHECK (std::abs (g - 196.f) < 2.5f || std::abs (g - 220.f) < 2.5f, "a note outside the scale snaps to a scale note (" + juce::String (g, 1) + " Hz)");
+
+    // detune: with the reference 50 cents sharp, a tone 50 cents above A3 is already in tune
+    setParam ("tune_detune", 50.f);
+    const double sharpA = 220.0 * std::pow (2.0, 0.5 / 12.0);
+    out.clear();
+    for (int b = 0; b < 400; ++b) { fillSine (buf, sharpA, sr, phase, 0.4f); t.processBlock (buf, midi); for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]); }
+    const float d = measurePitch (out, sr, (int) sr);
+    CHECK (std::abs (d - (float) sharpA) < 1.5f, "detune +50 ct moves the tuning reference (" + juce::String (d, 2) + " Hz kept)");
+    setParam ("tune_detune", 0.f);
+
+    // live mode reports zero latency
+    setParam (ids::live, 1.f);
+    for (int b = 0; b < 8; ++b) { fillSine (buf, 220.0, sr, phase, 0.4f); t.processBlock (buf, midi); }
+    CHECK (t.currentLatencySamples() == 0, "live mode reports zero latency");
+    setParam (ids::live, 0.f);
+
+    // bypass: time-aligned dry signal
+    setParam (ids::bypass, 1.f);
+    for (int b = 0; b < 20; ++b) { fillSine (buf, 220.0, sr, phase, 0.4f); t.processBlock (buf, midi); }
+    std::vector<float> in; out.clear();
+    juce::Random noise (5);
+    for (int b = 0; b < 40; ++b)
+    {
+        for (int i = 0; i < block; ++i) { const float v = 0.3f * (noise.nextFloat() * 2.f - 1.f); buf.setSample (0, i, v); buf.setSample (1, i, v); in.push_back (v); }
+        t.processBlock (buf, midi);
+        for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]);
+    }
+    const int lat = t.currentLatencySamples();
+    float maxDiff = 0.f;
+    for (size_t i = (size_t) lat + 4096; i < out.size(); ++i) maxDiff = juce::jmax (maxDiff, std::abs (out[i] - in[i - (size_t) lat]));
+    CHECK (maxDiff < 1.0e-4f, "bypass is the input delayed by the reported latency (max diff " + juce::String (maxDiff, 6) + ")");
+    setParam (ids::bypass, 0.f);
+
+    // state round trip
+    t.setKey (4, scales::Major); setParam ("tune_speed", 77.f); t.setAutoKeyLinked (true);
+    juce::MemoryBlock mb; t.getStateInformation (mb);
+    TuneProcessor u; u.setStateInformation (mb.getData(), (int) mb.getSize());
+    CHECK (u.getKey() == 4 && u.getScale() == scales::Major && u.isAutoKeyLinked()
+           && std::abs (u.apvts.getRawParameterValue ("tune_speed")->load() - 77.f) < 0.01f, "state restores key, scale, link and parameters");
+}
+
 static void testState()
 {
     std::cout << "State\n";
@@ -905,6 +971,7 @@ int main()
     testScales();
     testState();
     testLicense();
+    testTunePlugin();
     std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + juce::String (failures) + " TEST(S) FAILED\n");
     return failures == 0 ? 0 : 1;
 }

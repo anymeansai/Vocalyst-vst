@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Vocalyst VERSION 1.2.0 LANGUAGES C CXX)
+project(Vocalyst VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -81,13 +81,17 @@ if (UNIX AND NOT APPLE)
         message(STATUS "libcurl not found: license activation over HTTPS is unavailable in this Linux build")
     endif()
 endif()
+# JUCE sets JUCE_USE_CURL and links libcurl itself when a target is declared with NEEDS_CURL.
+set(VOCALYST_NEEDS_CURL FALSE)
+if (VOCALYST_USE_CURL)
+    set(VOCALYST_NEEDS_CURL TRUE)
+endif()
 
 add_library(VocalystCore INTERFACE)
 target_sources(VocalystCore INTERFACE ${VOCALYST_CORE_SOURCES})
 target_include_directories(VocalystCore INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
 target_compile_definitions(VocalystCore INTERFACE
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=$<BOOL:${VOCALYST_USE_CURL}>
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
@@ -103,14 +107,13 @@ target_link_libraries(VocalystCore INTERFACE
     juce::juce_gui_extra
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
-if (VOCALYST_USE_CURL)
-    target_link_libraries(VocalystCore INTERFACE CURL::libcurl)
-endif()
+
 
 # ---------------------------------------------------------------------------
 # Vocalyst (main vocal plugin)
 # ---------------------------------------------------------------------------
 juce_add_plugin(Vocalyst
+    NEEDS_CURL                  ${VOCALYST_NEEDS_CURL}
     PRODUCT_NAME                "Vocalyst"
     COMPANY_NAME                "AnyMeans"
     BUNDLE_ID                   "ai.anymeans.vocalyst"
@@ -143,7 +146,9 @@ target_sources(Vocalyst PRIVATE
     Source/Plugin/UI/MeterStrip.cpp
     Source/Plugin/UI/TuneView.cpp
     Source/Plugin/UI/SettingsPanel.cpp
-    Source/Plugin/UI/ActivationPanel.cpp)
+    Source/Plugin/UI/ActivationPanel.cpp
+    Source/Plugin/UI/AutoKeyMenu.cpp
+    Source/Plugin/ParamLayout.cpp)
 
 target_link_libraries(Vocalyst PRIVATE VocalystCore juce::juce_recommended_lto_flags)
 
@@ -152,6 +157,7 @@ target_link_libraries(Vocalyst PRIVATE VocalystCore juce::juce_recommended_lto_f
 # ---------------------------------------------------------------------------
 if (VOCALYST_BUILD_AUTOKEY)
     juce_add_plugin(VocalystAutoKey
+        NEEDS_CURL                  ${VOCALYST_NEEDS_CURL}
         PRODUCT_NAME                "Vocalyst Auto Key"
         COMPANY_NAME                "AnyMeans"
         BUNDLE_ID                   "ai.anymeans.vocalystautokey"
@@ -176,10 +182,46 @@ if (VOCALYST_BUILD_AUTOKEY)
 endif()
 
 # ---------------------------------------------------------------------------
+# Vocalyst Tune (the pitch corrector on its own)
+# ---------------------------------------------------------------------------
+option(VOCALYST_BUILD_TUNE "Build the standalone Vocalyst Tune plugin" ON)
+if (VOCALYST_BUILD_TUNE)
+    juce_add_plugin(VocalystTune
+        NEEDS_CURL                  ${VOCALYST_NEEDS_CURL}
+        PRODUCT_NAME                "Vocalyst Tune"
+        COMPANY_NAME                "AnyMeans"
+        BUNDLE_ID                   "ai.anymeans.vocalysttune"
+        PLUGIN_MANUFACTURER_CODE    Anym
+        PLUGIN_CODE                 Vctn
+        FORMATS                     ${VOCALYST_FORMATS}
+        IS_SYNTH                    FALSE
+        NEEDS_MIDI_INPUT            TRUE
+        NEEDS_MIDI_OUTPUT           FALSE
+        IS_MIDI_EFFECT              FALSE
+        EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+        COPY_PLUGIN_AFTER_BUILD     ${VOCALYST_COPY_PLUGINS}
+        VST3_CATEGORIES             Fx PitchShift
+        AU_MAIN_TYPE                kAudioUnitType_Effect
+        AAX_CATEGORY                AAX_ePlugInCategory_PitchShift)
+
+    target_sources(VocalystTune PRIVATE
+        Source/Tune/TuneProcessor.cpp
+        Source/Tune/TuneEditor.cpp
+        Source/Plugin/ParamLayout.cpp
+        Source/Plugin/UI/VocalystLookAndFeel.cpp
+        Source/Plugin/UI/TuneView.cpp
+        Source/Plugin/UI/SettingsPanel.cpp
+        Source/Plugin/UI/ActivationPanel.cpp
+        Source/Plugin/UI/AutoKeyMenu.cpp)
+
+    target_link_libraries(VocalystTune PRIVATE VocalystCore juce::juce_recommended_lto_flags)
+endif()
+
+# ---------------------------------------------------------------------------
 # Offline tests
 # ---------------------------------------------------------------------------
 if (VOCALYST_BUILD_TESTS)
-    juce_add_console_app(VocalystTests PRODUCT_NAME "VocalystTests")
+    juce_add_console_app(VocalystTests PRODUCT_NAME "VocalystTests" NEEDS_CURL ${VOCALYST_NEEDS_CURL})
     target_sources(VocalystTests PRIVATE
         Tests/VocalystTests.cpp
         Source/Plugin/VocalystProcessor.cpp
@@ -197,7 +239,11 @@ if (VOCALYST_BUILD_TESTS)
     Source/Plugin/UI/MeterStrip.cpp
     Source/Plugin/UI/TuneView.cpp
     Source/Plugin/UI/SettingsPanel.cpp
-    Source/Plugin/UI/ActivationPanel.cpp)
+    Source/Plugin/UI/ActivationPanel.cpp
+    Source/Plugin/UI/AutoKeyMenu.cpp
+    Source/Plugin/ParamLayout.cpp
+    Source/Tune/TuneProcessor.cpp
+    Source/Tune/TuneEditor.cpp)
     target_compile_definitions(VocalystTests PRIVATE
         VOCALYST_STANDALONE_TEST=1
         JucePlugin_Name="Vocalyst"
@@ -206,7 +252,7 @@ if (VOCALYST_BUILD_TESTS)
         JucePlugin_IsMidiEffect=0
         JucePlugin_IsSynth=0
         JucePlugin_EditorRequiresKeyboardFocus=0
-        JucePlugin_VersionString="1.2.0")
+        JucePlugin_VersionString="1.3.0")
     target_link_libraries(VocalystTests PRIVATE VocalystCore)
     enable_testing()
     add_test(NAME VocalystTests COMMAND VocalystTests)
@@ -216,7 +262,7 @@ endif()
 # Headless screenshot tool (renders the editor to PNG, used for UI checks)
 # ---------------------------------------------------------------------------
 if (VOCALYST_BUILD_SCREENSHOT)
-    juce_add_gui_app(VocalystScreenshot PRODUCT_NAME "VocalystScreenshot")
+    juce_add_gui_app(VocalystScreenshot PRODUCT_NAME "VocalystScreenshot" NEEDS_CURL ${VOCALYST_NEEDS_CURL})
     target_sources(VocalystScreenshot PRIVATE
         Tests/Screenshot.cpp
         Source/Plugin/VocalystProcessor.cpp
@@ -235,6 +281,10 @@ if (VOCALYST_BUILD_SCREENSHOT)
         Source/Plugin/UI/TuneView.cpp
         Source/Plugin/UI/SettingsPanel.cpp
         Source/Plugin/UI/ActivationPanel.cpp
+        Source/Plugin/UI/AutoKeyMenu.cpp
+        Source/Plugin/ParamLayout.cpp
+        Source/Tune/TuneProcessor.cpp
+        Source/Tune/TuneEditor.cpp
         Source/AutoKey/AutoKeyProcessor.cpp
         Source/AutoKey/AutoKeyEditor.cpp)
     target_compile_definitions(VocalystScreenshot PRIVATE
@@ -245,6 +295,6 @@ if (VOCALYST_BUILD_SCREENSHOT)
         JucePlugin_IsMidiEffect=0
         JucePlugin_IsSynth=0
         JucePlugin_EditorRequiresKeyboardFocus=0
-        JucePlugin_VersionString="1.2.0")
+        JucePlugin_VersionString="1.3.0")
     target_link_libraries(VocalystScreenshot PRIVATE VocalystCore)
 endif()

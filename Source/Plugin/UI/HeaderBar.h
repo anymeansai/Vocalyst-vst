@@ -5,14 +5,6 @@
 namespace vocalyst::ui
 {
 
-// Small square button with a drawn gear glyph
-class GearButton : public juce::Button
-{
-public:
-    GearButton() : juce::Button ("Settings") { setTooltip ("Settings: theme, interface size, start page ..."); }
-    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
-};
-
 class HeaderBar : public juce::Component,
                   private VocalystProcessor::Listener,
                   private juce::Timer

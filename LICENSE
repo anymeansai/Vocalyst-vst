@@ -1,13 +1,25 @@
-This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+Vocalyst, Vocalyst Tune and Vocalyst Auto Key
+Copyright (c) 2026 Any Means Audio. All rights reserved.
 
-Copyright (c) 2026 the Vocalyst contributors
+This software and its source code are proprietary and confidential.
 
-This program is free software: you can redistribute it and/or modify it under the terms of the
-GNU Affero General Public License as published by the Free Software Foundation, either version 3
-of the License, or (at your option) any later version.
+No licence is granted to copy, modify, merge, publish, distribute, sublicense or sell the source
+code, or to build and distribute binaries from it, without prior written permission from the
+copyright holder. The source being readable online does not make it open source.
 
-This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
-even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
-Affero General Public License for more details: https://www.gnu.org/licenses/agpl-3.0.html
+END-USER LICENCE (installers and binaries released by the copyright holder)
+You may install and use the plugins on computers you own or control, subject to the activation
+terms of your purchase. You may not reverse engineer, redistribute, rent, resell or sublicense the
+software, or remove or bypass its licence checks.
 
-JUCE is a separate work (c) Raw Material Software Limited, used under the JUCE 8 license terms.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+
+Third-party components
+- JUCE (c) Raw Material Software Limited, used under the JUCE 8 licence terms.
+- Inter typeface (c) The Inter Project Authors, SIL Open Font Licence 1.1
+  (see Resources/fonts/Inter-LICENSE-OFL.txt).
+
+Contact: support@anymeansaudio.com

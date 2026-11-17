@@ -27,7 +27,11 @@ static std::vector<ModuleSpec> buildRegistry()
           { "vibrato",   "Vibrato",      0.f,   200.f, 100.f, 1.f,  "%",  0, nullptr },
           { "transpose", "Transpose",    -12.f, 12.f,  0.f,   1.f,  "st", 1, nullptr },
           { "range",     "Input Range",  0.f,   4.f,   0.f,   1.f,  "",   1, "Auto,Soprano,Alto / Tenor,Low Male,Bass" },
-          { "midi",      "MIDI Notes",   0.f,   1.f,   0.f,   1.f,  "",   1, "Off,On" } } });
+          { "midi",      "MIDI Notes",   0.f,   1.f,   0.f,   1.f,  "",   1, "Off,On" },
+          { "formant",   "Formant",      -12.f, 12.f,  0.f,   1.f,  "st", 0, nullptr },
+          { "detune",    "Detune",       -100.f, 100.f, 0.f,  1.f,  "ct", 0, nullptr },
+          { "tracking",  "Tracking",     0.f,   100.f, 50.f,  1.f,  "%",  0, nullptr },
+          { "engine",    "Engine",       0.f,   1.f,   0.f,   1.f,  "",   1, "Modern,Classic" } } });
 
     m.push_back ({ ModuleId::LowCut, "lowcut", "Low Cut", C::Clean,
         "High-pass filter that clears rumble and mud below the voice.",
