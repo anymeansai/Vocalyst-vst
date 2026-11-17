@@ -55,8 +55,11 @@ Three switchable skins (Settings > Theme): **Brushed Metal**, **White** and **Da
 | | | | | Auto-Pan | |
 | | | | | Widener | |
 
-**Tune** is a real-time monophonic pitch corrector (YIN detection + period-synchronous dual-tap shifter) with
-Amount, Speed and Humanize, snapping to the selected key/scale. Latency is reported to the host only while Tune is active.
+**Tune** is a real-time monophonic pitch corrector. The **Modern** engine cuts the voice into pitch-synchronous grains
+(pitch marks tracked on the waveform itself) and re-spaces them, so formants stay in place, consonants and breaths pass
+untouched, and an in-tune voice comes out sample-identical; latency is a constant 29 ms. **Classic** is a
+period-synchronous dual-tap resampler (20 ms), **Live** a zero-latency splice shifter.
+Latency is reported to the host only while Tune is active.
 
 ## Download (macOS, Windows, Linux)
 
