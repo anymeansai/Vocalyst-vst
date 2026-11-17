@@ -31,6 +31,8 @@ public:
 
     // process one frame (all channels), in -> out may alias
     void processFrame (const float* in, float* out, int numChannels);
+    // keep the history warm while another engine is doing the work (outputs nothing)
+    void feed (const float* in, int numChannels)   { for (int ch = 0; ch < juce::jmin (numChannels, channels); ++ch) lines[(size_t) ch].push (in[ch]); }
 
     int   latencySamples() const          { return live ? 0 : studioLatencySamples(); }
     int   studioLatencySamples() const    { return (int) (nominalWindow * 0.5f) + 1; }

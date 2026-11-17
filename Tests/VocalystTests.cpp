@@ -4,6 +4,7 @@
 #include "../Source/Plugin/VocalystProcessor.h"
 #include "../Source/DSP/PitchDetector.h"
 #include "../Source/DSP/PitchShifter.h"
+#include "../Source/DSP/FormantShifter.h"
 #include "../Source/Core/KeyDetector.h"
 #include "../Source/Core/MeterEngine.h"
 #include "../Source/Core/License.h"
@@ -46,6 +47,339 @@ static float measurePitch (const std::vector<float>& signal, double sr, int skip
     if (estimates.empty()) return 0.f;
     std::sort (estimates.begin(), estimates.end());
     return estimates[estimates.size() / 2];
+}
+
+// Voice-like test signal: a band-limited pulse train through three vowel formants (roughly "ah").
+struct VoiceSynth
+{
+    explicit VoiceSynth (double sampleRate, float q = 1.f) : sr (sampleRate)
+    {
+        f[0].set (700.f, 7.f * q, sr); f[1].set (1220.f, 9.f * q, sr); f[2].set (2600.f, 12.f * q, sr);
+    }
+    float next (double hz)
+    {
+        phase += 2.0 * juce::MathConstants<double>::pi * hz / sr;
+        if (phase > 2.0 * juce::MathConstants<double>::pi) phase -= 2.0 * juce::MathConstants<double>::pi;
+        const int harmonics = juce::jlimit (1, 60, (int) (0.42 * sr / hz));
+        double pulse = 0.0;
+        for (int k = 1; k <= harmonics; ++k) pulse += std::cos ((double) k * phase) / std::sqrt ((double) k);
+        const float x = (float) (pulse / (double) harmonics);
+        return 0.9f * (f[0].bandpass (x) + 0.6f * f[1].bandpass (x) + 0.35f * f[2].bandpass (x)) + 0.15f * x;
+    }
+    double sr, phase = 0.0;
+    dsp::SVF f[3];
+};
+
+static std::vector<float> makeVoice (double sr, double hz, int numSamples, double vibratoCents = 0.0, float q = 1.f)
+{
+    VoiceSynth v (sr, q);
+    std::vector<float> out ((size_t) numSamples);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const double t = (double) i / sr;
+        out[(size_t) i] = 0.8f * v.next (hz * std::pow (2.0, vibratoCents * std::sin (2.0 * juce::MathConstants<double>::pi * 5.5 * t) / 1200.0));
+    }
+    return out;
+}
+
+static double rmsOf (const std::vector<float>& x, size_t from, size_t to)
+{
+    double e = 0.0; for (size_t i = from; i < to; ++i) e += (double) x[i] * x[i];
+    return std::sqrt (e / (double) juce::jmax ((size_t) 1, to - from));
+}
+
+// Spectral centroid between 300 Hz and 4 kHz: where the formants sit, whatever the pitch.
+static double centroidOf (const std::vector<float>& x, size_t from, double sr)
+{
+    const int order = 14, n = 1 << order;
+    juce::dsp::FFT fft (order);
+    std::vector<float> d ((size_t) (2 * n), 0.f);
+    for (int i = 0; i < n; ++i)
+        d[(size_t) i] = x[from + (size_t) i] * (float) (0.5 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * i / (n - 1)));
+    fft.performFrequencyOnlyForwardTransform (d.data());
+    double num = 0.0, den = 0.0;
+    for (int k = (int) (300.0 * n / sr); k < (int) (4000.0 * n / sr); ++k)
+    {
+        const double hzK = k * sr / n, pw = (double) d[(size_t) k] * d[(size_t) k];
+        num += hzK * pw; den += pw;
+    }
+    return den > 0.0 ? num / den : 0.0;
+}
+
+// How well the signal repeats at its own period (1 = perfectly clean tone)
+static double periodicityOf (const std::vector<float>& x, size_t from, double periodSamples)
+{
+    double best = -1.0;
+    for (int lag = (int) (periodSamples * 0.97); lag <= (int) (periodSamples * 1.03) + 1; ++lag)
+    {
+        double c = 0.0, e1 = 0.0, e2 = 0.0;
+        for (size_t i = from; i < from + 8192; ++i) { c += (double) x[i] * x[i + (size_t) lag]; e1 += (double) x[i] * x[i]; e2 += (double) x[i + (size_t) lag] * x[i + (size_t) lag]; }
+        best = juce::jmax (best, c / std::sqrt (e1 * e2 + 1.0e-20));
+    }
+    return best;
+}
+
+static std::vector<float> runFormantShifter (dsp::FormantShifter& fs, const std::vector<float>& in, float ratio, float formant, float hintPeriod)
+{
+    std::vector<float> out (in.size());
+    fs.setPitchRatio (ratio); fs.setFormantRatio (formant);
+    for (size_t i = 0; i < in.size(); ++i)
+    {
+        if ((i & 511) == 0) fs.setPeriodHint (hintPeriod, hintPeriod > 0.f);
+        float frame[2] { in[i], in[i] };
+        fs.processFrame (frame, frame, 2);
+        out[i] = frame[0];
+    }
+    return out;
+}
+
+static void testFormantShifter()
+{
+    std::cout << "Modern engine (formant-preserving shifter)\n";
+    const double sr = 44100.0;
+    const int n = (int) (3.0 * sr);
+    dsp::FormantShifter fs;
+    fs.prepare (sr, 2);
+    const int L = fs.latencySamples();
+    const size_t settle = (size_t) sr;
+
+    // 1. anything unvoiced is the input, delayed
+    {
+        juce::Random rng (7); std::vector<float> noise ((size_t) n);
+        for (auto& v : noise) v = 0.5f * (rng.nextFloat() * 2.f - 1.f);
+        const auto out = runFormantShifter (fs, noise, 1.5f, 1.2f, 0.f);
+        float err = 0.f; for (size_t i = (size_t) L; i < out.size(); ++i) err = juce::jmax (err, std::abs (out[i] - noise[i - (size_t) L]));
+        CHECK (err == 0.f, "unvoiced audio passes untouched at the reported latency (max error " + juce::String (err, 8) + ")");
+    }
+
+    // 2. unity is transparent on a voiced signal
+    {
+        fs.reset();
+        const auto voice = makeVoice (sr, 185.0, n, 40.0);
+        const auto out = runFormantShifter (fs, voice, 1.f, 1.f, (float) (sr / 185.0));
+        float err = 0.f; for (size_t i = settle; i < out.size(); ++i) err = juce::jmax (err, std::abs (out[i] - voice[i - (size_t) L]));
+        CHECK (fs.isTracking(), "pitch marks track a voice with vibrato");
+        CHECK (err < 1.0e-4f, "unity ratio returns the input itself (max error " + juce::String (err, 7) + ")");
+    }
+
+    // 3. pitch lands where asked, formants stay, level stays, tone stays clean
+    {
+        const double hz = 120.0;
+        const auto voice = makeVoice (sr, hz, n, 0.0, 0.3f);   // broad formants, so the centroid does not depend on where the harmonics fall
+        const double inCentroid = centroidOf (voice, settle, sr), inRms = rmsOf (voice, settle, voice.size());
+        float worstCents = 0.f, worstCentroid = 0.f, worstDb = 0.f, worstClean = 1.f;
+        for (int st : { -12, -7, -3, -1, 1, 3, 7, 12 })
+        {
+            fs.reset();
+            const float ratio = std::pow (2.f, (float) st / 12.f);
+            const auto out = runFormantShifter (fs, voice, ratio, 1.f, (float) (sr / hz));
+            const float f = measurePitch (out, sr, (int) settle);
+            const float cents = f > 0.f ? 1200.f * std::log2 (f / (float) (hz * ratio)) : 9999.f;
+            const float cr = (float) (centroidOf (out, settle, sr) / inCentroid);
+            const float db = (float) (20.0 * std::log10 (rmsOf (out, settle, out.size()) / inRms));
+            const float clean = (float) periodicityOf (out, settle, sr / (hz * ratio));
+            std::cout << "         " << (st > 0 ? "+" : "") << st << " st: " << juce::String (f, 1) << " Hz (" << juce::String (cents, 1) << " ct), formant centroid x"
+                      << juce::String (cr, 3) << ", level " << juce::String (db, 1) << " dB, periodicity " << juce::String (clean, 3) << ", marks every " << juce::String (fs.trackedPeriod(), 1) << "\n";
+            worstCents = juce::jmax (worstCents, std::abs (cents)); worstCentroid = juce::jmax (worstCentroid, std::abs (cr - 1.f));
+            worstDb = juce::jmax (worstDb, std::abs (db)); worstClean = juce::jmin (worstClean, clean);
+        }
+        CHECK (worstCents < 12.f, "pitch within " + juce::String (worstCents, 1) + " cents across +/- 12 semitones");
+        CHECK (worstCentroid < 0.12f, "formants stay put while the pitch moves (centroid drift " + juce::String (100.f * worstCentroid, 1) + " %)");
+        CHECK (worstDb < 3.5f, "level stays within " + juce::String (worstDb, 1) + " dB");
+        CHECK (worstClean > 0.97f, "shifted voice stays periodic (" + juce::String (worstClean, 3) + ")");
+
+        // the Classic engine is the control: there the formants move with the pitch
+        dsp::PitchShifter classic; classic.prepare (sr, 2); classic.setNominalWindowMs (40.f);
+        classic.setRatio (std::pow (2.f, 7.f / 12.f)); classic.setPeriodHint ((float) (sr / hz));
+        std::vector<float> co (voice.size());
+        for (size_t i = 0; i < voice.size(); ++i) { float fr[2] { voice[i], voice[i] }; classic.processFrame (fr, fr, 2); co[i] = fr[0]; }
+        const float classicCr = (float) (centroidOf (co, settle, sr) / inCentroid);
+        CHECK (classicCr > 1.15f, "control: Classic engine moves the formants with the pitch (centroid x" + juce::String (classicCr, 2) + ")");
+    }
+
+    // 4. the Formant control moves the formants and leaves the pitch alone
+    {
+        const double hz = 147.0;
+        const auto voice = makeVoice (sr, hz, n);
+        const double inCentroid = centroidOf (voice, settle, sr);
+        for (int st : { -5, 5 })
+        {
+            fs.reset();
+            const float fr = std::pow (2.f, (float) st / 12.f);
+            const auto out = runFormantShifter (fs, voice, 1.f, fr, (float) (sr / hz));
+            const float f = measurePitch (out, sr, (int) settle);
+            const float cr = (float) (centroidOf (out, settle, sr) / inCentroid);
+            CHECK (std::abs (1200.f * std::log2 (f / (float) hz)) < 10.f && std::abs (cr / fr - 1.f) < 0.15f,
+                   "formant " + juce::String (st) + " st: pitch " + juce::String (f, 1) + " Hz, centroid x" + juce::String (cr, 3) + " (asked x" + juce::String (fr, 3) + ")");
+        }
+    }
+
+    // 5. a note onset comes out at the reported latency while it is being shifted
+    {
+        fs.reset();
+        auto voice = makeVoice (sr, 196.0, n);
+        const size_t onset = (size_t) (1.0 * sr);
+        for (size_t i = 0; i < onset; ++i) voice[i] = 0.f;
+        const auto out = runFormantShifter (fs, voice, 1.122f, 1.f, (float) (sr / 196.0));
+        size_t first = 0; for (size_t i = 0; i < out.size(); ++i) if (std::abs (out[i]) > 0.01f) { first = i; break; }
+        float early = 0.f; for (size_t i = 0; i < onset + (size_t) L - 2; ++i) early = juce::jmax (early, std::abs (out[i]));
+        CHECK (early == 0.f && std::abs ((int) first - (int) (onset + (size_t) L)) < 300, "onset arrives at the latency (" + juce::String ((int) first - (int) onset) + " vs " + juce::String (L) + " smp), nothing before it");
+        const float f = measurePitch (out, sr, (int) (onset + settle / 2));
+        CHECK (std::abs (1200.f * std::log2 (f / (196.f * 1.122f))) < 12.f, "and the note is shifted (" + juce::String (f, 1) + " Hz)");
+    }
+
+    // 6. a wrong-octave hint does not derail it
+    {
+        const double hz = 220.0;
+        const auto voice = makeVoice (sr, hz, n);
+        for (float wrong : { 0.5f, 2.f })
+        {
+            fs.reset();
+            const auto out = runFormantShifter (fs, voice, 1.189f, 1.f, (float) (sr / hz) * wrong);
+            const float f = measurePitch (out, sr, (int) settle);
+            const float clean = (float) periodicityOf (out, settle, sr / (hz * 1.189));
+            CHECK (std::abs (1200.f * std::log2 (f / (float) (hz * 1.189))) < 15.f && clean > 0.95f,
+                   "hint x" + juce::String (wrong, 1) + " the real period: " + juce::String (f, 1) + " Hz, periodicity " + juce::String (clean, 3));
+        }
+    }
+
+    // 6b. the whole vocal range, and a fast glide
+    {
+        float worstCents = 0.f, worstClean = 1.f;
+        for (double hz : { 55.0, 70.0, 110.0, 330.0, 660.0, 1100.0 })
+        {
+            fs.reset();
+            const auto voice = makeVoice (sr, hz, n);
+            const auto out = runFormantShifter (fs, voice, 1.122f, 1.f, (float) (sr / hz));
+            const float f = measurePitch (out, sr, (int) settle);
+            const float cents = f > 0.f ? 1200.f * std::log2 (f / (float) (hz * 1.122)) : 9999.f;
+            const float clean = (float) periodicityOf (out, settle, sr / (hz * 1.122));
+            std::cout << "         " << hz << " Hz +2 st: " << juce::String (f, 1) << " Hz (" << juce::String (cents, 1) << " ct), periodicity " << juce::String (clean, 3) << "\n";
+            worstCents = juce::jmax (worstCents, std::abs (cents)); worstClean = juce::jmin (worstClean, clean);
+        }
+        CHECK (worstCents < 15.f && worstClean > 0.9f, "55 Hz - 1.1 kHz voices shift cleanly (worst " + juce::String (worstCents, 1) + " ct, periodicity " + juce::String (worstClean, 3) + ")");
+
+        fs.reset();
+        VoiceSynth v (sr); std::vector<float> glide ((size_t) n);
+        for (int i = 0; i < n; ++i) glide[(size_t) i] = 0.8f * v.next (140.0 * std::pow (2.0, 0.5 + 0.5 * std::sin (2.0 * juce::MathConstants<double>::pi * 1.5 * i / sr)));
+        std::vector<float> out (glide.size()); int lost = 0;
+        fs.setPitchRatio (1.f); fs.setFormantRatio (1.f);
+        double ph = 0.0;
+        for (size_t i = 0; i < glide.size(); ++i)
+        {
+            const double hzNow = 140.0 * std::pow (2.0, 0.5 + 0.5 * std::sin (2.0 * juce::MathConstants<double>::pi * 1.5 * (double) i / sr));
+            if ((i & 511) == 0) fs.setPeriodHint ((float) (sr / hzNow), true);
+            float fr[2] { glide[i], glide[i] }; fs.processFrame (fr, fr, 2); out[i] = fr[0];
+            if (i > settle && ! fs.isTracking()) ++lost;
+            juce::ignoreUnused (ph);
+        }
+        float err = 0.f; for (size_t i = settle; i < out.size(); ++i) err = juce::jmax (err, std::abs (out[i] - glide[i - (size_t) L]));
+        CHECK (lost < 2000 && err < 1.0e-3f, "octave glides (3 per second) stay tracked and transparent at unity (lost " + juce::String (lost) + " smp, max error " + juce::String (err, 6) + ")");
+    }
+
+    // 6c. sung phrases: syllables separated by consonant noise, a breathy voice, and speed
+    {
+        fs.reset();
+        const double hz = 196.0;
+        VoiceSynth v (sr); juce::Random rng (3);
+        std::vector<float> phrase ((size_t) n);
+        const int syll = (int) (0.18 * sr), gap = (int) (0.07 * sr);
+        for (int i = 0; i < n; ++i)
+        {
+            const int k = i % (syll + gap);
+            const float voiceGain = k < syll ? juce::jmin (1.f, (float) k / 400.f, (float) (syll - k) / 400.f) : 0.f;
+            const float noiseGain = k >= syll ? 0.12f * juce::jmin (1.f, (float) (k - syll) / 200.f, (float) (syll + gap - k) / 200.f) : 0.f;
+            phrase[(size_t) i] = 0.8f * voiceGain * v.next (hz) + noiseGain * (rng.nextFloat() * 2.f - 1.f) + 0.004f * (rng.nextFloat() * 2.f - 1.f);
+        }
+        std::vector<float> out (phrase.size());
+        dsp::PitchDetector det; det.prepare (sr);
+        fs.setPitchRatio (1.122f); fs.setFormantRatio (1.f);
+        const auto t0 = juce::Time::getHighResolutionTicks();
+        for (size_t i = 0; i < phrase.size(); ++i)
+        {
+            det.push (phrase[i]);
+            if (det.hasNewEstimate()) { const bool vo = det.frequencyHz() > 0.f && det.confidence() > 0.55f; fs.setPeriodHint (vo ? (float) sr / det.frequencyHz() : 0.f, vo); }
+            float fr[2] { phrase[i], phrase[i] }; fs.processFrame (fr, fr, 2); out[i] = fr[0];
+        }
+        const double secs = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
+        float inStep = 0.f, outStep = 0.f;
+        for (size_t i = settle; i < out.size(); ++i) { inStep = juce::jmax (inStep, std::abs (phrase[i] - phrase[i - 1])); outStep = juce::jmax (outStep, std::abs (out[i] - out[i - 1])); }
+        // pitch of the syllable middles
+        std::vector<float> mids;
+        for (size_t i = settle; i + 1 < out.size(); ++i) { const int k = (int) ((i - (size_t) L) % (size_t) (syll + gap)); if (k > syll / 4 && k < 3 * syll / 4) mids.push_back (out[i]); }
+        const float f = measurePitch (out, sr, (int) settle);
+        const double shiftedRms = rmsOf (out, settle, out.size()), inRms = rmsOf (phrase, settle, phrase.size());
+        std::cout << "         phrase: " << juce::String (f, 1) << " Hz, steepest step in " << juce::String (inStep, 3) << " / out " << juce::String (outStep, 3)
+                  << ", level " << juce::String (20.0 * std::log10 (shiftedRms / inRms), 1) << " dB, " << juce::String (100.0 * secs / 3.0, 2) << " % of real time\n";
+        CHECK (std::abs (1200.f * std::log2 (f / (float) (hz * 1.122))) < 15.f, "syllables are shifted (" + juce::String (f, 1) + " Hz)");
+        CHECK (outStep < 1.6f * inStep + 0.02f, "no clicks where voiced and unvoiced meet (steepest step " + juce::String (outStep, 3) + " vs " + juce::String (inStep, 3) + " in the input)");
+        CHECK (secs < 0.6, "engine cost: " + juce::String (100.0 * secs / 3.0, 2) + " % of real time for a stereo voice");
+
+        // breathy: 12 dB signal-to-noise
+        fs.reset();
+        auto breathy = makeVoice (sr, 233.0, n, 25.0);
+        const float nz = (float) (rmsOf (breathy, 0, breathy.size()) * 0.25 * std::sqrt (3.0));
+        for (auto& x : breathy) x += nz * (rng.nextFloat() * 2.f - 1.f);
+        const auto bo = runFormantShifter (fs, breathy, 0.944f, 1.f, (float) (sr / 233.0));
+        const float fb = measurePitch (bo, sr, (int) settle);
+        CHECK (fs.isTracking() && std::abs (1200.f * std::log2 (fb / (233.f * 0.944f))) < 15.f, "breathy voice (12 dB SNR) stays tracked and lands on " + juce::String (fb, 1) + " Hz");
+    }
+
+    // 6d. legato jump with the real detector, and no detector at all
+    {
+        fs.reset();
+        VoiceSynth v (sr); std::vector<float> legato ((size_t) n);
+        const size_t jump = (size_t) (1.5 * sr);
+        for (size_t i = 0; i < legato.size(); ++i) legato[i] = 0.8f * v.next (i < jump ? 196.0 : 277.2);
+        dsp::PitchDetector det; det.prepare (sr);
+        std::vector<float> out (legato.size()); int lost = 0;
+        fs.setPitchRatio (1.f); fs.setFormantRatio (1.f);
+        for (size_t i = 0; i < legato.size(); ++i)
+        {
+            det.push (legato[i]);
+            if (det.hasNewEstimate()) { const bool vo = det.frequencyHz() > 0.f && det.confidence() > 0.55f; fs.setPeriodHint (vo ? (float) sr / det.frequencyHz() : 0.f, vo); }
+            float fr[2] { legato[i], legato[i] }; fs.processFrame (fr, fr, 2); out[i] = fr[0];
+            if (i > jump && ! fs.isTracking()) ++lost;
+        }
+        float err = 0.f; for (size_t i = settle; i < out.size(); ++i) err = juce::jmax (err, std::abs (out[i] - legato[i - (size_t) L]));
+        CHECK (lost < 1200 && err < 1.0e-3f && std::abs (fs.trackedPeriod() - (float) (sr / 277.2)) < 2.f,
+               "a 6-semitone legato jump is picked up again within " + juce::String (lost) + " samples, seamlessly at unity (max error " + juce::String (err, 6) + ")");
+
+        fs.reset();
+        const auto voice = makeVoice (sr, 174.6, n);
+        const auto so = runFormantShifter (fs, voice, 1.26f, 1.f, 0.f);       // the detector never says "voiced"
+        const float f = measurePitch (so, sr, (int) settle);
+        CHECK (std::abs (1200.f * std::log2 (f / (174.6f * 1.26f))) < 12.f, "transpose still applies when the detector is unsure (" + juce::String (f, 1) + " Hz)");
+    }
+
+    // 7. nothing breaks it: every sample rate, wild settings, silence, clicks, DC, noise
+    {
+        bool finite = true; float peak = 0.f;
+        for (double rate : { 22050.0, 44100.0, 48000.0, 96000.0, 192000.0 })
+        {
+            dsp::FormantShifter s; s.prepare (rate, 2);
+            VoiceSynth v (rate); juce::Random rng (11);
+            float ratio = 1.f, hz = 160.f;
+            for (int i = 0; i < (int) (2.5 * rate); ++i)
+            {
+                if ((i & 255) == 0)
+                {
+                    ratio = juce::jlimit (0.3f, 3.f, ratio * (0.9f + 0.2f * rng.nextFloat()));
+                    hz = juce::jlimit (45.f, 1300.f, hz * (0.93f + 0.14f * rng.nextFloat()));
+                    s.setPitchRatio (ratio); s.setFormantRatio (0.4f + 1.8f * rng.nextFloat());
+                    const int mode = rng.nextInt (6);
+                    s.setPeriodHint (mode == 0 ? 0.f : mode == 1 ? (float) rate : mode == 2 ? 3.f : (float) (rate / hz) * (mode == 3 ? 2.f : 1.f), mode != 0);
+                }
+                const int seg = (i / (int) (0.11 * rate)) % 6;
+                float x = seg == 0 ? 0.f : seg == 1 ? 0.5f * (rng.nextFloat() * 2.f - 1.f) : seg == 2 ? ((i % 997) == 0 ? 1.f : 0.f) : seg == 3 ? 0.7f : v.next (hz);
+                float frame[2] { x, -0.5f * x };
+                s.processFrame (frame, frame, 2);
+                if (! std::isfinite (frame[0]) || ! std::isfinite (frame[1])) finite = false;
+                peak = juce::jmax (peak, std::abs (frame[0]), std::abs (frame[1]));
+            }
+        }
+        CHECK (finite && peak < 6.f, "stress run stays finite and bounded at 22 k - 192 k (peak " + juce::String (peak, 2) + ")");
+    }
 }
 
 static void testRegistry (VocalystProcessor& p)
@@ -374,7 +708,15 @@ static void testNewFeatures (VocalystProcessor& p)
     // transpose +12 moves a 220 Hz note to 440 Hz
     p.apvts.getParameter ("tune_transpose")->setValueNotifyingHost (p.apvts.getParameter ("tune_transpose")->convertTo0to1 (12.f));
     out.clear();
-    for (int b = 0; b < 400; ++b) { fillSine (buf, 220.0, sr, phase, 0.4f); p.processBlock (buf, midi); for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]); }
+    {
+        VoiceSynth voice (sr);   // a pure tone has no spectral envelope above itself, so use a voice-like signal
+        for (int b = 0; b < 400; ++b)
+        {
+            for (int i = 0; i < block; ++i) { const float v = 0.8f * voice.next (220.0); buf.setSample (0, i, v); buf.setSample (1, i, v); }
+            p.processBlock (buf, midi);
+            for (int i = 0; i < block; ++i) out.push_back (buf.getReadPointer (0)[i]);
+        }
+    }
     const float ft = measurePitch (out, sr, (int) sr);
     CHECK (std::abs (ft - 440.f) < 6.f, "transpose +12: 220 Hz -> " + juce::String (ft, 1) + " Hz");
     p.apvts.getParameter ("tune_transpose")->setValueNotifyingHost (p.apvts.getParameter ("tune_transpose")->convertTo0to1 (0.f));
@@ -702,7 +1044,7 @@ static void testLiveMode (VocalystProcessor& p)
         for (int i = 1; i < block; ++i) maxJump = juce::jmax (maxJump, std::abs (o[i] - o[i - 1]));
     }
     CHECK (maxJump < 0.08f, "leaving live mode fades instead of clicking (max step " + juce::String (maxJump, 3) + ")");
-    CHECK (p.currentLatencySamples() == 883.f, "studio latency restored after live mode");
+    CHECK (p.currentLatencySamples() == 1279.f, "studio latency restored after live mode");
     // the dry side of a 50 % blend must not jump either when the alignment changes
     setParam (ids::mix, 50.f);
     for (int b = 0; b < 20; ++b) { fillSine (buf, 220.0, sr, phase, 0.4f); p.processBlock (buf, midi); }
@@ -720,7 +1062,7 @@ static void testLiveMode (VocalystProcessor& p)
     setParam (ids::bypass, 1.f);
     setParam (ids::live, 0.f);
     for (int b = 0; b < 4; ++b) { fillSine (buf, 220.0, sr, phase, 0.4f); p.processBlock (buf, midi); }
-    CHECK (p.currentLatencySamples() == 883.f, "live off while bypassed: studio latency reported (" + juce::String ((int) p.currentLatencySamples()) + ")");
+    CHECK (p.currentLatencySamples() == 1279.f, "live off while bypassed: studio latency reported (" + juce::String ((int) p.currentLatencySamples()) + ")");
     setParam (ids::live, 1.f);
     for (int b = 0; b < 4; ++b) { fillSine (buf, 220.0, sr, phase, 0.4f); p.processBlock (buf, midi); }
     CHECK (p.currentLatencySamples() == 0.f, "live on while bypassed: zero latency reported");
@@ -972,6 +1314,7 @@ int main()
     testState();
     testLicense();
     testTunePlugin();
+    testFormantShifter();
     std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + juce::String (failures) + " TEST(S) FAILED\n");
     return failures == 0 ? 0 : 1;
 }

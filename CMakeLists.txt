@@ -59,6 +59,7 @@ set(VOCALYST_CORE_SOURCES
     Source/Presets/PresetData.cpp
     Source/DSP/PitchDetector.cpp
     Source/DSP/PitchShifter.cpp
+    Source/DSP/FormantShifter.cpp
     Source/DSP/Modules/ModuleFactory.cpp
     Source/Core/Settings.cpp
     Source/Core/License.cpp

@@ -5,6 +5,7 @@
 #include "../DspUtil.h"
 #include "../PitchDetector.h"
 #include "../PitchShifter.h"
+#include "../FormantShifter.h"
 #include "../../Core/Scales.h"
 #include <juce_dsp/juce_dsp.h>
 
@@ -58,12 +59,15 @@ public:
         detector.prepare (sr);
         shifter.prepare (sr, 2);
         shifter.setNominalWindowMs (40.f);
+        formant.prepare (sr, 2);
         lastRange = -1;
+        active = wanted = Engine::Modern;
+        shifter.setLiveMode (false);
         reset();
     }
     void reset() override
     {
-        detector.reset(); shifter.reset();
+        detector.reset(); shifter.reset(); formant.reset();
         correction = targetCorrection = 0.f; vibOffset = 0.f; midiSlow = 0.f;
         stableTime = 0.f; silentTime = 1.f; lastTarget = -1; voiced = false;
         fadeStep = 0; fadeGain = 1.f;
@@ -71,10 +75,13 @@ public:
     }
     void prepareBlock (const ProcessInfo& info) override
     {
-        liveRequested = info.live;
-        if (liveRequested != shifter.isLiveMode() && fadeStep == 0) fadeStep = 1;   // fade out, switch, fade in
+        wanted = info.live ? Engine::Live : (p (11) < 0.5f ? Engine::Modern : Engine::Classic);
+        if (wanted != active && fadeStep == 0) fadeStep = 1;   // fade out, switch, fade in
     }
-    int latencySamples() const override { return liveRequested ? 0 : shifter.studioLatencySamples(); }
+    int latencySamples() const override
+    {
+        return wanted == Engine::Live ? 0 : wanted == Engine::Modern ? formant.latencySamples() : shifter.studioLatencySamples();
+    }
 
     void process (juce::AudioBuffer<float>& b, const ProcessInfo& info) override
     {
@@ -85,6 +92,7 @@ public:
         const float vibrato   = p (4) * 0.01f;
         const float transpose = std::round (p (5));
         const int   range     = (int) std::round (p (6));
+        const float formantSt = p (8);                                // formant shift in semitones (Modern engine)
         const float detune    = p (9) * 0.01f;                       // tuning reference offset in semitones
         const float minConf   = 0.30f + 0.005f * p (10);              // Tracking: 0 % relaxed (0.30) .. 100 % choosy (0.80)
         const float hopSec    = (float) detector.hopSamples() / (float) sr;
@@ -97,6 +105,7 @@ public:
             detector.setRange (lo[r], hi[r]);
             lastRange = range;
         }
+        formant.setFormantRatio (std::pow (2.f, formantSt / 12.f));
 
         auto* L = b.getWritePointer (0); auto* R = b.getWritePointer (1);
         const int n = b.getNumSamples();
@@ -104,11 +113,11 @@ public:
         {
             if (fadeStep > 0)
             {
-                // 128-sample dip to silence around the algorithm switch so the tap jump is inaudible
-                if (fadeStep == kFadeLen) shifter.setLiveMode (liveRequested);
+                // 128-sample dip to silence around the engine switch so the jump is inaudible
+                if (fadeStep == kFadeLen) { active = wanted; shifter.setLiveMode (active == Engine::Live); }
                 const float x = (float) fadeStep / (float) kFadeLen;      // 0..2
                 fadeGain = x < 1.f ? 1.f - x : x - 1.f;
-                if (++fadeStep > 2 * kFadeLen) { fadeStep = 0; fadeGain = 1.f; }
+                if (++fadeStep > 2 * kFadeLen) { fadeStep = 0; fadeGain = 1.f; if (wanted != active) fadeStep = 1; }
             }
             detector.push (0.5f * (L[i] + R[i]));
             if (detector.hasNewEstimate())
@@ -133,6 +142,7 @@ public:
                     else if (candidatePeriod > 0.f && std::abs (period - candidatePeriod) < 0.05f * candidatePeriod && ++candidateCount >= 2) { acceptedPeriod = period; candidateCount = 0; }
                     else { candidatePeriod = period; candidateCount = 1; }
                     shifter.setPeriodHint (acceptedPeriod);
+                    formant.setPeriodHint (acceptedPeriod, true);
                     if (info.trace != nullptr)
                     {
                         info.trace->inHz.store (f);
@@ -142,6 +152,7 @@ public:
                 else
                 {
                     silentTime += hopSec;
+                    formant.setPeriodHint (acceptedPeriod, false);
                     if (silentTime > 0.5f) { targetCorrection = 0.f; vibOffset = 0.f; stableTime = 0.f; lastTarget = -1; voiced = false; }
                     if (info.trace != nullptr) { info.trace->inHz.store (0.f); info.trace->push (0.f, 0.f); }
                 }
@@ -149,17 +160,31 @@ public:
                 coeff = msToCoeff (effSpeed, sr);
             }
             correction += (1.f - coeff) * (targetCorrection - correction);
-            shifter.setRatio (std::pow (2.f, (correction + vibOffset + transpose) / 12.f));
+            const float ratio = std::pow (2.f, (correction + vibOffset + transpose) / 12.f);
             float frame[2] { L[i], R[i] };
-            shifter.processFrame (frame, frame, 2);
+            if (active == Engine::Modern)
+            {
+                shifter.feed (frame, 2);
+                formant.setPitchRatio (ratio);
+                formant.processFrame (frame, frame, 2);
+            }
+            else
+            {
+                formant.feed (frame, 2);
+                shifter.setRatio (ratio);
+                shifter.processFrame (frame, frame, 2);
+            }
             L[i] = frame[0] * fadeGain; R[i] = frame[1] * fadeGain;
         }
     }
 private:
+    // Modern: formant-preserving grains. Classic: two-tap resampler (formants move with the pitch). Live: zero latency.
+    enum class Engine { Modern, Classic, Live };
     static constexpr int kFadeLen = 128;
     double sr = 44100.0;
-    PitchDetector detector; PitchShifter shifter;
-    int fadeStep = 0; float fadeGain = 1.f; bool liveRequested = false;
+    PitchDetector detector; PitchShifter shifter; FormantShifter formant;
+    Engine active = Engine::Modern, wanted = Engine::Modern;
+    int fadeStep = 0; float fadeGain = 1.f;
     float acceptedPeriod = 0.f, candidatePeriod = 0.f; int candidateCount = 0;
     float correction = 0.f, targetCorrection = 0.f, vibOffset = 0.f, midiSlow = 0.f, coeff = 0.f, stableTime = 0.f, silentTime = 1.f;
     int lastTarget = -1, lastRange = -1;
