@@ -9,11 +9,18 @@ Activation code already exists in `Source/Core/License.*` but is switched off. G
 - [ ] `SERVER_BASE_URL = "https://anymeans-store.selfiat-marketing.workers.dev"`
 - [ ] `PRODUCT_ID = "prod_Ve87yi93nh2Rth"` (Vocalyst). A key unlocks only its own package.
 - [ ] 403: show the server's error text (today it shows a fixed "That key isn't valid for this product.").
-- [ ] Token check: the server's `activationToken` is a 64-character hex HMAC-SHA256 of key + machine ID,
-      signed with a server-only secret. Do NOT verify it offline. Store it after a successful activation and
-      treat a stored token whose saved machine ID matches this computer as activated. The server re-checks the
-      key on activate and deactivate. Remove the RS256/public-key verification (`PUBLIC_KEY_*`) and its tests,
-      and accept only a 64-hex-char token from the server.
+- [ ] Token check (updated by Nova, supersedes the HMAC note): the Worker returns a signed license in the
+      "AMLIC1" format with a top-level Ed25519 signature. Verify it offline with this public key:
+      `7acdbd078095b8d36a9c91dfaa2166c820fbb382bc71d8659bfd1153231e2307` (32 bytes hex, Ed25519).
+      Replace the RS256/JWT check (`PUBLIC_KEY_MODULUS_HEX` etc.) and its tests. JUCE has no Ed25519, so vendor
+      a small public-domain verifier (e.g. Monocypher or TweetNaCl, verify only).
+      NEEDED FIRST: the exact AMLIC1 layout (fields, encoding, which bytes are signed). That spec is not in this
+      repo; get it from the session/document that defined it.
+- [ ] Test key for live testing: `AF8JB-EA2A0-X5ZPJ-N6W6C` (live in KV). Deactivate after each test so it keeps
+      its slots. The build container can't reach the Worker yet (network policy blocks
+      `anymeans-store.selfiat-marketing.workers.dev`); that host needs allowing for the live test.
+- [ ] Keys allow 2 machines each (server-side). 409 = both slots used: keep showing the server text, and change
+      the hint to "deactivate on one of your other computers or contact support@anymeansaudio.com".
 - [ ] Vocalyst Tune licensing: TBD (separate product or included with Vocalyst). Until decided, leave
       the current behaviour (a Vocalyst key also unlocks Tune).
 - [ ] Test the full flow against the live server: activate, 409 (other machine), 403 (wrong key),
