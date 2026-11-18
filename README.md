@@ -125,8 +125,9 @@ Tests              offline test runner and headless screenshot tool
 
 ## Activation
 
-License activation is built in but switched off: the plug-ins run unlocked until a license
-server is configured. See [docs/LICENSING.md](docs/LICENSING.md).
+Vocalyst needs a license key from the AnyMeans store. Enter it once in the activation window; after
+that the plug-in works offline. Each key works on 2 computers (deactivate in Settings to move it).
+Details: [docs/LICENSING.md](docs/LICENSING.md).
 
 ## License
 

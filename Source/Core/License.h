@@ -8,22 +8,19 @@ namespace vocalyst::license
 {
 
 //==============================================================================
-// LAUNCH CONSTANTS: swap these when the store goes live (see docs/LICENSING.md).
-// While SERVER_BASE_URL is empty, licensing is switched off and the plug-ins run unlocked.
-inline constexpr const char* SERVER_BASE_URL         = "";                 // e.g. "https://license.example.com"
-inline constexpr const char* PRODUCT_ID              = "vocalyst";         // Vocalyst
-inline constexpr const char* PRODUCT_ID_TUNE         = "vocalyst-tune";    // Vocalyst Tune (also unlocked by a Vocalyst activation)
-// RSA public key that signs activation tokens (hex). Empty modulus = tokens are stored but not signature-checked.
-inline constexpr const char* PUBLIC_KEY_MODULUS_HEX  = "";
-inline constexpr const char* PUBLIC_KEY_EXPONENT_HEX = "10001";
-inline constexpr const char* SUPPORT_EMAIL           = "support@anymeansaudio.com";
+// STORE CONSTANTS (AnyMeans store, spec: docs/LICENSING.md). An empty SERVER_BASE_URL switches licensing off.
+inline constexpr const char* SERVER_BASE_URL = "https://anymeans-store.selfiat-marketing.workers.dev";
+inline constexpr const char* PRODUCT_ID      = "prod_Ve87yi93nh2Rth";   // Vocalyst. Vocalyst Tune has no product of its own yet (TBD): it uses the Vocalyst key.
+// Ed25519 public key (raw 32 bytes, hex) that signs AMLIC1 licences
+inline constexpr const char* PUBLIC_KEY_HEX  = "7acdbd078095b8d36a9c91dfaa2166c820fbb382bc71d8659bfd1153231e2307";
+inline constexpr const char* SUPPORT_EMAIL   = "support@anymeansaudio.com";
 //==============================================================================
 
 struct Config
 {
     juce::String serverBaseUrl, productId;
-    juce::StringArray alsoUnlockedBy;          // other products whose activation on this computer unlocks this one
-    juce::String publicKeyModulusHex, publicKeyExponentHex, supportEmail;
+    juce::StringArray alsoUnlockedBy;          // other products whose licence on this computer also unlocks this one
+    juce::String publicKeyHex, supportEmail;
     juce::File directory;                      // where license-<product>.json lives (never settings.xml: "reset" must not wipe it)
 
     static Config forProduct (const juce::String& productId, const juce::StringArray& alsoUnlockedBy = {});
@@ -37,9 +34,11 @@ struct Result { bool ok = false; juce::String message; };
 juce::String machineId();
 // "abcde12345fghij67890" or "abcde-12345-fghij-67890" -> "ABCDE-12345-FGHIJ-67890"; empty when malformed.
 juce::String normaliseKey (const juce::String& typed);
-// Token = RS256 JWT (header.payload.signature) whose payload carries "machineId" and "productId".
-bool verifyToken (const juce::String& token, const juce::String& modulusHex, const juce::String& exponentHex,
-                  const juce::String& expectedMachineId, const juce::String& expectedProductId);
+// Signed licence: license = "AMLIC1|<productId>|<KEY, 20 chars, no dashes>|<machineId>|<ISO 8601 time>" and
+// signatureBase64 = Ed25519 signature over its UTF-8 bytes. True only when the signature verifies with the
+// public key and every field matches: version, an accepted product, the key and this computer.
+bool verifyLicense (const juce::String& license, const juce::String& signatureBase64, const juce::String& publicKeyHex,
+                    const juce::StringArray& acceptedProducts, const juce::String& expectedKey, const juce::String& expectedMachineId);
 // Blocking HTTPS POST with a JSON body. Only https:// (or http://localhost for development) is allowed.
 Response httpPostJson (const juce::String& url, const juce::String& jsonBody);
 
@@ -67,7 +66,7 @@ public:
     void setTransport (Transport t)  { transport = std::move (t); }
 
 private:
-    struct Stored { juce::String key, token, machine, product; bool valid = false; };
+    struct Stored { juce::String key, token, license, signature, machine, product; bool valid = false; };
     juce::File fileFor (const juce::String& product) const;
     Stored load (const juce::String& product) const;
     bool save (const Stored&) const;

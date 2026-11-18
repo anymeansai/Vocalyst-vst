@@ -3,7 +3,8 @@
 namespace vocalyst::ui
 {
 
-ActivationPanel::ActivationPanel (license::Manager& m, const juce::String& productName) : manager (m), product (productName)
+ActivationPanel::ActivationPanel (license::Manager& m, const juce::String& productName, const juce::String& keyProductName)
+    : manager (m), product (productName), keyName (keyProductName.isNotEmpty() ? keyProductName : productName)
 {
     keyBox.setJustification (juce::Justification::centred);
     keyBox.setTextToShowWhenEmpty ("XXXXX-XXXXX-XXXXX-XXXXX", juce::Colours::grey);
@@ -99,10 +100,10 @@ void ActivationPanel::paint (juce::Graphics& g)
     r.removeFromTop (6);
     g.setColour (t.dim);
     g.setFont (font (13.f));
-    g.drawFittedText ("Enter the license key from your purchase email. You only do this once on this computer; after that the plug-in works offline. Until then, audio passes through unprocessed.",
+    g.drawFittedText ("Enter your " + keyName + " license key from your purchase email. You only do this once on this computer; after that the plug-in works offline. Until then, audio passes through unprocessed.",
                       r.removeFromTop (54), juce::Justification::centred, 3);
     g.setFont (font (11.5f));
-    g.drawFittedText ("Moving to a new computer? Deactivate in Settings on the old one first.   Help: " + manager.getConfig().supportEmail,
+    g.drawFittedText ("Each key works on 2 computers. Moving? Deactivate in Settings on the old one first.   Help: " + manager.getConfig().supportEmail,
                       c.reduced (32, 0).removeFromBottom (44).removeFromTop (20), juce::Justification::centred, 1);
 }
 

@@ -63,6 +63,7 @@ set(VOCALYST_CORE_SOURCES
     Source/DSP/Modules/ModuleFactory.cpp
     Source/Core/Settings.cpp
     Source/Core/License.cpp
+    Source/Core/Ed25519.cpp
 )
 
 # Embedded assets (Inter typeface, SIL OFL)

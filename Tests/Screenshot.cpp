@@ -8,6 +8,7 @@
 #include "../Source/Tune/TuneProcessor.h"
 #include "../Source/Tune/TuneEditor.h"
 #include "../Source/Core/Settings.h"
+#include "../Source/Core/License.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 class ScreenshotApp : public juce::JUCEApplication
@@ -35,6 +36,32 @@ public:
         const int savedTheme = settings.theme();
         const float savedScale = settings.uiScale();
         settings.setUiScale (1.f);
+
+        const char* themeNames[] = { "metal", "white", "dark" };
+        {
+            // the activation window, as a buyer first sees it (licensing on, nothing activated)
+            auto locked = vocalyst::license::Config::forProduct (vocalyst::license::PRODUCT_ID);
+            locked.directory = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("vocalyst-screenshot-unlicensed");
+            locked.directory.deleteRecursively();
+            vocalyst::license::setSharedConfigForTesting (locked);
+            vocalyst::VocalystProcessor lp;
+            lp.prepareToPlay (44100.0, 512);
+            for (int th = 0; th < 3; ++th)
+            {
+                settings.setTheme (th);
+                auto window = std::make_unique<juce::DocumentWindow> ("Vocalyst", juce::Colours::black, 0);
+                auto* editor = new vocalyst::VocalystEditor (lp);
+                window->setContentOwned (editor, true);
+                window->setVisible (true);
+                save (*editor, dir.getChildFile (juce::String (themeNames[th]) + "_activation.png"));
+                window->clearContentComponent();
+            }
+        }
+        {
+            auto unlocked = vocalyst::license::Config::forProduct (vocalyst::license::PRODUCT_ID);
+            unlocked.serverBaseUrl.clear();
+            vocalyst::license::setSharedConfigForTesting (unlocked);
+        }
 
         vocalyst::VocalystProcessor proc;
         proc.prepareToPlay (44100.0, 512);
@@ -81,7 +108,6 @@ public:
             }
         }
 
-        const char* themeNames[] = { "metal", "white", "dark" };
         for (int th = 0; th < 3; ++th)
         {
             settings.setTheme (th);

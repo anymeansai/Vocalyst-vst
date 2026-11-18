@@ -10,7 +10,8 @@ namespace vocalyst::ui
 class ActivationPanel : public juce::Component, private juce::Timer
 {
 public:
-    ActivationPanel (license::Manager&, const juce::String& productName);
+    // keyProductName: whose key unlocks it (Vocalyst Tune takes a Vocalyst key)
+    ActivationPanel (license::Manager&, const juce::String& productName, const juce::String& keyProductName = {});
     void refresh();                       // show or hide according to the license state
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -23,7 +24,7 @@ private:
     juce::Rectangle<int> card() const;
 
     license::Manager& manager;
-    juce::String product;
+    juce::String product, keyName;
     juce::TextEditor keyBox;
     juce::TextButton activateBtn { "ACTIVATE" }, pasteBtn { "PASTE" };
     juce::Label status;

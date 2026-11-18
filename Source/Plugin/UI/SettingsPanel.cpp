@@ -105,7 +105,9 @@ void SettingsPanel::refreshFromSettings()
 juce::String SettingsPanel::licenseHelp() const
 {
     if (licenseMessage.isNotEmpty()) return licenseMessage;
-    if (licenseManager.hasOwnActivation()) return "Key " + licenseManager.maskedKey() + ". Deactivate to move it to another computer.";
+    if (licenseManager.hasOwnActivation())
+        return product == Product::Tune ? "Vocalyst key " + licenseManager.maskedKey() + ". Deactivating also frees it from Vocalyst on this computer."
+                                        : "Key " + licenseManager.maskedKey() + ". Deactivate to move it to another computer.";
     if (licenseManager.unlocked()) return "Unlocked by your Vocalyst license on this computer.";
     return "Not activated on this computer.";
 }

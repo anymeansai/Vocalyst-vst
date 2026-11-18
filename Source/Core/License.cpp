@@ -1,5 +1,6 @@
 #include "License.h"
 #include "SharedKey.h"
+#include "Ed25519.h"
 #include <juce_cryptography/juce_cryptography.h>
 
 namespace vocalyst::license
@@ -12,8 +13,7 @@ Config Config::forProduct (const juce::String& product, const juce::StringArray&
     c.serverBaseUrl = juce::String (SERVER_BASE_URL).trim().trimCharactersAtEnd ("/");
     c.productId = product;
     c.alsoUnlockedBy = partners;
-    c.publicKeyModulusHex = PUBLIC_KEY_MODULUS_HEX;
-    c.publicKeyExponentHex = PUBLIC_KEY_EXPONENT_HEX;
+    c.publicKeyHex = PUBLIC_KEY_HEX;
     c.supportEmail = SUPPORT_EMAIL;
     c.directory = sharedkey::vocalystDataDirectory();
     return c;
@@ -40,68 +40,46 @@ juce::String normaliseKey (const juce::String& typed)
 }
 
 //==============================================================================
-static juce::MemoryBlock base64UrlDecode (juce::String s)
+static bool hexToBytes (const juce::String& hex, juce::uint8* out, int numBytes)
 {
-    s = s.replaceCharacter ('-', '+').replaceCharacter ('_', '/');
-    while (s.length() % 4 != 0) s << "=";
-    juce::MemoryOutputStream out;
-    if (! juce::Base64::convertFromBase64 (out, s)) return {};
-    return out.getMemoryBlock();
+    const auto h = hex.trim().toLowerCase();
+    if (h.length() != numBytes * 2 || ! h.containsOnly ("0123456789abcdef")) return false;
+    for (int i = 0; i < numBytes; ++i) out[i] = (juce::uint8) h.substring (2 * i, 2 * i + 2).getHexValue32();
+    return true;
 }
 
-// RSASSA-PKCS1-v1_5 with SHA-256: the scheme every JWT library calls RS256.
-static bool verifyRs256 (const juce::String& signingInput, const juce::MemoryBlock& signature,
-                         const juce::String& modulusHex, const juce::String& exponentHex)
-{
-    juce::BigInteger n, e;
-    n.parseString (modulusHex.removeCharacters (" :\n\r\t"), 16);
-    e.parseString (exponentHex.removeCharacters (" :\n\r\t"), 16);
-    if (n.isZero() || e.isZero()) return false;
-    const int k = (n.getHighestBit() + 8) / 8;                      // modulus length in bytes
-    if (k < 62 || (int) signature.getSize() != k) return false;
-
-    // big-endian signature bytes -> integer
-    juce::MemoryBlock le (signature.getSize());
-    for (size_t i = 0; i < signature.getSize(); ++i) le[i] = signature[signature.getSize() - 1 - i];
-    juce::BigInteger s;
-    s.loadFromMemoryBlock (le);
-    if (s.compare (n) >= 0) return false;
-    s.exponentModulo (e, n);
-
-    // integer -> big-endian encoded message of k bytes
-    const auto mLe = s.toMemoryBlock();
-    if ((int) mLe.getSize() > k) return false;
-    std::vector<juce::uint8> em ((size_t) k, 0);
-    for (size_t i = 0; i < mLe.getSize(); ++i) em[(size_t) k - 1 - i] = (juce::uint8) mLe[i];
-
-    static const juce::uint8 digestInfo[19] = { 0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20 };
-    const juce::SHA256 hash (signingInput.toRawUTF8(), signingInput.getNumBytesAsUTF8());
-    const auto digest = hash.getRawData();
-    if (digest.getSize() != 32) return false;
-
-    std::vector<juce::uint8> expected ((size_t) k, 0xff);
-    expected[0] = 0x00; expected[1] = 0x01;
-    const size_t tail = 19 + 32;
-    expected[(size_t) k - tail - 1] = 0x00;
-    for (size_t i = 0; i < 19; ++i) expected[(size_t) k - tail + i] = digestInfo[i];
-    for (size_t i = 0; i < 32; ++i) expected[(size_t) k - 32 + i] = (juce::uint8) digest[i];
-
-    juce::uint8 diff = 0;
-    for (size_t i = 0; i < (size_t) k; ++i) diff = (juce::uint8) (diff | (em[i] ^ expected[i]));
-    return diff == 0;
-}
-
-bool verifyToken (const juce::String& token, const juce::String& modulusHex, const juce::String& exponentHex,
-                  const juce::String& expectedMachineId, const juce::String& expectedProductId)
+static juce::StringArray splitKeepingEmpty (const juce::String& s, juce::juce_wchar sep)
 {
     juce::StringArray parts;
-    parts.addTokens (token.trim(), ".", "");
-    if (parts.size() != 3) return false;
-    if (! verifyRs256 (parts[0] + "." + parts[1], base64UrlDecode (parts[2]), modulusHex, exponentHex)) return false;
-    const auto payload = juce::JSON::parse (base64UrlDecode (parts[1]).toString());
-    if (! payload.isObject()) return false;
-    return payload["machineId"].toString() == expectedMachineId
-        && payload["productId"].toString() == expectedProductId;
+    int start = 0;
+    for (;;)
+    {
+        const int i = s.indexOfChar (start, sep);
+        if (i < 0) { parts.add (s.substring (start)); return parts; }
+        parts.add (s.substring (start, i));
+        start = i + 1;
+    }
+}
+
+bool verifyLicense (const juce::String& license, const juce::String& signatureBase64, const juce::String& publicKeyHex,
+                    const juce::StringArray& acceptedProducts, const juce::String& expectedKey, const juce::String& expectedMachineId)
+{
+    juce::uint8 pk[32];
+    if (! hexToBytes (publicKeyHex, pk, 32)) return false;
+
+    juce::MemoryOutputStream sigBytes;
+    if (! juce::Base64::convertFromBase64 (sigBytes, signatureBase64.trim()) || sigBytes.getDataSize() != 64) return false;
+    if (! crypto::ed25519Verify (static_cast<const juce::uint8*> (sigBytes.getData()), license.toRawUTF8(), license.getNumBytesAsUTF8(), pk))
+        return false;
+
+    const auto f = splitKeepingEmpty (license, '|');
+    const auto key = normaliseKey (expectedKey).removeCharacters ("-");
+    return f.size() == 5
+        && f[0] == "AMLIC1"
+        && acceptedProducts.contains (f[1])
+        && key.isNotEmpty() && f[2] == key
+        && expectedMachineId.isNotEmpty() && f[3].equalsIgnoreCase (expectedMachineId)
+        && f[4].isNotEmpty();
 }
 
 Response httpPostJson (const juce::String& url, const juce::String& jsonBody)
@@ -117,7 +95,7 @@ Response httpPostJson (const juce::String& url, const juce::String& jsonBody)
             .withStatusCode (&status)
             .withNumRedirectsToFollow (3)
             .withHttpRequestCmd ("POST"));
-    if (stream == nullptr) return {};
+    if (stream == nullptr) return { status, {} };   // status stays 0 when nothing answered
     Response r;
     r.body = stream->readEntireStreamAsString();
     r.status = status;
@@ -166,20 +144,23 @@ Manager::Stored Manager::load (const juce::String& product) const
     const auto json = juce::JSON::parse (f.loadFileAsString());
     if (! json.isObject()) return s;
     s.key = json["key"].toString();
-    s.token = json["token"].toString();
+    s.token = json["activationToken"].toString();
+    s.license = json["license"].toString();
+    s.signature = json["signature"].toString();
     s.machine = json["machineId"].toString();
     s.product = product;
-    // bound to this computer: a file copied from another machine (or by Migration Assistant) does not unlock
-    s.valid = s.token.isNotEmpty() && s.key.isNotEmpty() && s.machine == machineId();
-    if (s.valid && config.publicKeyModulusHex.isNotEmpty())
-        s.valid = verifyToken (s.token, config.publicKeyModulusHex, config.publicKeyExponentHex, machineId(), product);
+    // bound to this computer: a file copied from another machine (or by Migration Assistant) does not unlock,
+    // and the licence must carry the server's signature (a hand-written file does not unlock either)
+    s.valid = s.key.isNotEmpty() && s.machine == machineId()
+           && verifyLicense (s.license, s.signature, config.publicKeyHex, { product }, s.key, s.machine);
     return s;
 }
 
 bool Manager::save (const Stored& s) const
 {
     config.directory.createDirectory();
-    return fileFor (s.product).replaceWithText (toJson ({ { "key", s.key }, { "token", s.token }, { "machineId", s.machine }, { "productId", s.product } }));
+    return fileFor (s.product).replaceWithText (toJson ({ { "key", s.key }, { "activationToken", s.token }, { "license", s.license },
+                                                          { "signature", s.signature }, { "machineId", s.machine }, { "productId", s.product } }));
 }
 
 void Manager::refresh()
@@ -223,23 +204,26 @@ Result Manager::activateBlocking (const juce::String& typedKey)
     const auto json = juce::JSON::parse (reply.body);
     const auto serverText = errorTextOf (json);
 
-    if (reply.status == 200 && json.isObject() && (bool) json["ok"] && json["activationToken"].toString().isNotEmpty())
+    if (reply.status == 200 && json.isObject() && (bool) json["ok"])
     {
         Stored s;
-        s.key = key; s.token = json["activationToken"].toString(); s.machine = machineId(); s.product = config.productId; s.valid = true;
-        if (config.publicKeyModulusHex.isNotEmpty()
-            && ! verifyToken (s.token, config.publicKeyModulusHex, config.publicKeyExponentHex, machineId(), config.productId))
-            return { false, "The server's reply could not be verified. Please contact " + config.supportEmail + "." };
+        s.key = key; s.machine = machineId(); s.product = config.productId;
+        s.token = json["activationToken"].toString();
+        s.license = json["license"].toString();
+        s.signature = json["signature"].toString();
+        if (! verifyLicense (s.license, s.signature, config.publicKeyHex, { config.productId }, s.key, s.machine))
+            return { false, "The server's reply could not be verified. Please try again, or contact " + config.supportEmail + "." };
+        s.valid = true;
         if (! save (s))
             return { false, "The activation could not be saved on this computer. Check that your user folder is writable and try again." };
         refresh();
         return { true, "Activated. Thank you!" };
     }
-    if (reply.status == 409)
-        return { false, (serverText.isNotEmpty() ? serverText : juce::String ("This key is already active on another computer."))
-                        + " Deactivate it on the old computer first, or contact " + config.supportEmail + "." };
-    if (reply.status == 403)
-        return { false, "That key isn't valid for this product." };
+    if (reply.status == 409)   // every machine slot of this key is taken
+        return { false, (serverText.isNotEmpty() ? serverText : juce::String ("This key is already active on other computers."))
+                        + " Deactivate it on one of them first, or contact " + config.supportEmail + "." };
+    if (reply.status == 403)   // invalid key, or a key for another plug-in
+        return { false, serverText.isNotEmpty() ? serverText : juce::String ("That key isn't valid for this product.") };
     if (serverText.isNotEmpty()) return { false, serverText };
     return { false, "Something went wrong (error " + juce::String (reply.status) + "). Please try again." };
 }
@@ -254,7 +238,7 @@ Result Manager::deactivateBlocking()
     if (! enabled() || ! mine.valid) return { false, "This computer has no activation to remove." };
 
     const auto reply = transport (config.serverBaseUrl + "/api/deactivate",
-                                  toJson ({ { "key", mine.key }, { "machineId", machineId() }, { "productId", config.productId }, { "activationToken", mine.token } }));
+                                  toJson ({ { "key", mine.key }, { "machineId", machineId() } }));
     if (reply.status == 0)   // keep the local activation: deleting it now would strand the seat on the server
         return { false, juce::String::fromUTF8 ("Couldn't reach the server \xe2\x80\x94 your activation is unchanged. Check your connection and try again.") };
 

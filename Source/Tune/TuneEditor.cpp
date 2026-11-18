@@ -95,7 +95,7 @@ void TuneEditor::Footer::resized()
 //==============================================================================
 TuneEditor::TuneEditor (TuneProcessor& p)
     : AudioProcessorEditor (p), tuneProcessor (p), header (*this), footer (p), tuneView (p),
-      settings (p.license(), SettingsPanel::Product::Tune), activation (p.license(), "Vocalyst Tune")
+      settings (p.license(), SettingsPanel::Product::Tune), activation (p.license(), "Vocalyst Tune", "Vocalyst")
 {
     auto& s = Settings::get();
     lnf.applyTheme();

@@ -75,7 +75,7 @@ private:
     void timerCallback() override;
     void parameterChanged (const juce::String&, float) override { maskDirty.store (true); }
 
-    license::Manager& licenseManager = license::shared (license::PRODUCT_ID_TUNE, { license::PRODUCT_ID });
+    license::Manager& licenseManager = license::shared (license::PRODUCT_ID);   // Tune licensing TBD: for now the Vocalyst key unlocks it
     std::unique_ptr<Module> tune;
     bool wasActive = false;
     juce::AudioBuffer<float> work, dry;
