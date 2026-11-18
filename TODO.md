@@ -9,11 +9,13 @@ Activation code already exists in `Source/Core/License.*` but is switched off. G
 - [ ] `SERVER_BASE_URL = "https://anymeans-store.selfiat-marketing.workers.dev"`
 - [ ] `PRODUCT_ID = "prod_Ve87yi93nh2Rth"` (Vocalyst). A key unlocks only its own package.
 - [ ] 403: show the server's error text (today it shows a fixed "That key isn't valid for this product.").
-- [ ] Check what `activationToken` the server returns. The plug-in currently expects a signed RS256 token and
-      checks it with a public key (`PUBLIC_KEY_MODULUS_HEX`). Either get that public key from the server, or
-      change the check to match the server's token. Without one of these, activation can't be verified offline.
-- [ ] Vocalyst Tune has no product ID in the store list. Decide: sold separately (needs its own ID) or
-      included with Vocalyst (current behaviour: a Vocalyst key also unlocks Tune).
+- [ ] Token check: the server's `activationToken` is a 64-character hex HMAC-SHA256 of key + machine ID,
+      signed with a server-only secret. Do NOT verify it offline. Store it after a successful activation and
+      treat a stored token whose saved machine ID matches this computer as activated. The server re-checks the
+      key on activate and deactivate. Remove the RS256/public-key verification (`PUBLIC_KEY_*`) and its tests,
+      and accept only a 64-hex-char token from the server.
+- [ ] Vocalyst Tune licensing: TBD (separate product or included with Vocalyst). Until decided, leave
+      the current behaviour (a Vocalyst key also unlocks Tune).
 - [ ] Test the full flow against the live server: activate, 409 (other machine), 403 (wrong key),
       offline retry, deactivate, re-activate on a second machine.
 
