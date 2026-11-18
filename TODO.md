@@ -15,7 +15,7 @@ Activation code already exists in `Source/Core/License.*` but is switched off. G
       Replace the RS256/JWT check (`PUBLIC_KEY_MODULUS_HEX` etc.) and its tests. JUCE has no Ed25519, so vendor
       a small public-domain verifier (e.g. Monocypher or TweetNaCl, verify only).
       NEEDED FIRST: the exact AMLIC1 layout (fields, encoding, which bytes are signed). That spec is not in this
-      repo; get it from the session/document that defined it.
+      repo; ask Nova (the user's other AI) for it, plus one real example token.
 - [ ] Test key for live testing: `AF8JB-EA2A0-X5ZPJ-N6W6C` (live in KV). Deactivate after each test so it keeps
       its slots. The build container can't reach the Worker yet (network policy blocks
       `anymeans-store.selfiat-marketing.workers.dev`); that host needs allowing for the live test.
