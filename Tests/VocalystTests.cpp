@@ -18,6 +18,7 @@
 #include <set>
 #include <algorithm>
 #include <cstring>
+#include <thread>
 
 using namespace vocalyst;
 
@@ -352,6 +353,30 @@ static void testFormantShifter()
         const auto so = runFormantShifter (fs, voice, 1.26f, 1.f, 0.f);       // the detector never says "voiced"
         const float f = measurePitch (so, sr, (int) settle);
         CHECK (std::abs (1200.f * std::log2 (f / (174.6f * 1.26f))) < 12.f, "transpose still applies when the detector is unsure (" + juce::String (f, 1) + " Hz)");
+    }
+
+    // 6e. unity stays exact on very low notes, where the next mark is analysed late
+    {
+        for (double hz : { 73.4, 65.4, 55.0 })
+        {
+            dsp::FormantShifter low; low.prepare (sr, 2);
+            const auto voice = makeVoice (sr, hz, n);
+            const auto out = runFormantShifter (low, voice, 1.f, 1.f, (float) (sr / hz));
+            float err = 0.f; for (size_t i = settle; i < out.size(); ++i) err = juce::jmax (err, std::abs (out[i] - voice[i - (size_t) L]));
+            CHECK (err < 1.0e-4f, juce::String (hz, 1) + " Hz at unity is the input itself (max error " + juce::String (err, 7) + ")");
+        }
+    }
+
+    // 6f. cost while the detector says voiced but nothing repeats (a vowel turning into an 's'), at 192 kHz
+    {
+        const double hi = 192000.0;
+        dsp::FormantShifter s; s.prepare (hi, 2);
+        juce::Random rng (9);
+        s.setPitchRatio (1.06f); s.setFormantRatio (1.f); s.setPeriodHint ((float) (hi / 180.0), true);
+        const auto t0 = juce::Time::getHighResolutionTicks();
+        for (int i = 0; i < (int) hi; ++i) { float fr[2] { 0.3f * (rng.nextFloat() * 2.f - 1.f), 0.f }; fr[1] = fr[0]; s.processFrame (fr, fr, 2); }
+        const double secs = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
+        CHECK (secs < 0.25, "voiced hint on noise at 192 kHz costs " + juce::String (100.0 * secs, 1) + " % of real time");
     }
 
     // 7. nothing breaks it: every sample rate, wild settings, silence, clicks, DC, noise
@@ -1246,6 +1271,57 @@ static void testLicense()
         CHECK (r.ok && ! again.unlocked() && lastUrl == "https://license.test/api/deactivate" && sent["key"].toString() == key && sent["machineId"].toString() == machine,
                "deactivate frees the seat and locks this computer");
         CHECK (! dir.getChildFile ("license-prod_test.json").existsAsFile(), "the stored activation is removed");
+    }
+    {
+        // the reply to a deactivation is lost; the retry hears that the seat is already free
+        Manager m (cfg); m.setTransport (fake);
+        next = { 200, signer.reply ("prod_test", key, machine) };
+        CHECK (m.activateBlocking (key).ok && m.unlocked(), "(setup) activated");
+        next = { 0, {} };
+        auto r = m.deactivateBlocking();
+        CHECK (! r.ok && m.unlocked(), "deactivate with no reply keeps the activation");
+        next = { 404, "Not found" };
+        r = m.deactivateBlocking();
+        CHECK (! r.ok && m.unlocked() && dir.getChildFile ("license-prod_test.json").existsAsFile(), "a 404 (wrong address) does not delete the activation");
+        next = { 403, "{\"ok\":false,\"code\":\"not_active_here\",\"error\":\"This key isn't activated on that machine.\"}" };
+        r = m.deactivateBlocking();
+        CHECK (r.ok && ! m.unlocked() && ! dir.getChildFile ("license-prod_test.json").existsAsFile(), "server says the seat is already free: the local activation is removed");
+    }
+    {
+        // Vocalyst and Vocalyst Tune are separate binaries sharing one activation file
+        Manager a (cfg), b (cfg);
+        a.setTransport (fake); b.setTransport (fake);
+        CHECK (! a.unlocked() && ! b.unlocked(), "(setup) both locked");
+        next = { 200, signer.reply ("prod_test", key, machine) };
+        CHECK (a.activateBlocking (key).ok, "(setup) activated in one plug-in");
+        CHECK (b.refreshIfChanged (0) && b.unlocked(), "the other plug-in picks up the activation without a restart");
+        CHECK (! b.refreshIfChanged (0), "nothing changed: no re-read");
+        next = { 200, "{\"ok\":true}" };
+        CHECK (b.deactivateBlocking().ok && ! b.unlocked(), "(setup) deactivated in the other plug-in");
+        CHECK (a.refreshIfChanged (0) && ! a.unlocked(), "and the first one locks again");
+    }
+    {
+        // closing the host while a request hangs must not stall or crash
+        juce::StreamingSocket listener;
+        if (listener.createListener (0, "127.0.0.1"))
+        {
+            const int port = listener.getBoundPort();
+            std::unique_ptr<juce::StreamingSocket> held;
+            std::atomic<bool> stop { false };
+            std::thread acceptor ([&] { while (! stop) { if (auto* c = listener.waitForNextConnection()) { held.reset (c); break; } } });
+            Config slow = cfg; slow.serverBaseUrl = "http://127.0.0.1:" + juce::String (port);
+            double secs = 0.0;
+            {
+                auto m = std::make_unique<Manager> (slow);   // real HTTP transport
+                m->activate (key, {});
+                juce::Thread::sleep (400);
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                m.reset();
+                secs = (juce::Time::getMillisecondCounterHiRes() - t0) * 0.001;
+            }
+            stop = true; listener.close(); acceptor.join();
+            CHECK (secs < 3.5, "unloading during a stalled request returns in " + juce::String (secs, 2) + " s");
+        }
     }
     {
         auto write = [&] (const juce::String& lic, const juce::String& sig, const juce::String& mid)

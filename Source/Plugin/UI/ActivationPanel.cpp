@@ -48,16 +48,24 @@ void ActivationPanel::lookAndFeelChanged()
 void ActivationPanel::refresh()
 {
     manager.refresh();
+    updateVisibility();
+}
+
+void ActivationPanel::updateVisibility()
+{
     const bool show = manager.enabled() && ! manager.unlocked();
+    if (manager.enabled() && ! isTimerRunning()) startTimer (1000);
     if (show == isVisible()) return;
     setVisible (show);
-    if (show) { toFront (false); startTimer (2000); setStatus ({}, false); }
-    else stopTimer();
+    if (show) { toFront (false); setStatus ({}, false); }
 }
 
 void ActivationPanel::timerCallback()
 {
-    if (! busy) refresh();   // another Vocalyst window may have activated in the meantime
+    // follow activations and deactivations made in another window or the other Vocalyst plug-in
+    if (busy) return;
+    manager.refreshIfChanged();
+    updateVisibility();
 }
 
 void ActivationPanel::setStatus (const juce::String& text, bool isError)

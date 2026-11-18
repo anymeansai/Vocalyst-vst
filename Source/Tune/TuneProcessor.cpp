@@ -181,6 +181,7 @@ void TuneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
 void TuneProcessor::timerCallback()
 {
+    licenseManager.refreshIfChanged();   // activated or deactivated in the other Vocalyst plug-in or window
     const int want = desiredLatency.load();
     if (want != getLatencySamples()) setLatencySamples (want);
     if (maskDirty.exchange (false)) setNotesFromScale();

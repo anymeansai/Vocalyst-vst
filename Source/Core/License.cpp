@@ -82,23 +82,41 @@ bool verifyLicense (const juce::String& license, const juce::String& signatureBa
         && f[4].isNotEmpty();
 }
 
-Response httpPostJson (const juce::String& url, const juce::String& jsonBody)
+void InFlight::cancel()
+{
+    const std::lock_guard<std::mutex> g (mutex);
+    cancelled = true;
+    if (stream != nullptr) stream->cancel();
+}
+
+Response httpPostJson (const juce::String& url, const juce::String& jsonBody, InFlight* registry)
 {
     const bool secure = url.startsWithIgnoreCase ("https://");
     const bool local = url.startsWithIgnoreCase ("http://localhost") || url.startsWithIgnoreCase ("http://127.0.0.1");
     if (! secure && ! local) return {};
-    int status = 0;
-    auto stream = juce::URL (url).withPOSTData (jsonBody).createInputStream (
-        juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
-            .withExtraHeaders ("Content-Type: application/json\r\nAccept: application/json")
-            .withConnectionTimeoutMs (10000)
-            .withStatusCode (&status)
-            .withNumRedirectsToFollow (3)
-            .withHttpRequestCmd ("POST"));
-    if (stream == nullptr) return { status, {} };   // status stays 0 when nothing answered
+
+    juce::WebInputStream ws (juce::URL (url).withPOSTData (jsonBody), true);
+    ws.withExtraHeaders ("Content-Type: application/json\r\nAccept: application/json")
+      .withConnectionTimeout (10000)
+      .withNumRedirectsToFollow (3);
+    if (registry != nullptr)
+    {
+        const std::lock_guard<std::mutex> g (registry->mutex);
+        if (registry->cancelled) return {};
+        registry->stream = &ws;
+    }
     Response r;
-    r.body = stream->readEntireStreamAsString();
-    r.status = status;
+    if (ws.connect (nullptr))
+    {
+        r.status = ws.getStatusCode();
+        if (! ws.isError()) r.body = ws.readEntireStreamAsString();
+    }
+    else r.status = ws.getStatusCode();   // 0 when nothing answered
+    if (registry != nullptr)
+    {
+        const std::lock_guard<std::mutex> g (registry->mutex);
+        registry->stream = nullptr;
+    }
     return r;
 }
 
@@ -121,14 +139,46 @@ static juce::String toJson (std::initializer_list<std::pair<const char*, juce::S
     return juce::JSON::toString (juce::var (obj), true);
 }
 
-Manager::Manager (Config c) : config (std::move (c)), transport (httpPostJson)
+Manager::Manager (Config c) : config (std::move (c))
 {
+    transport = [this] (const juce::String& url, const juce::String& body) { return httpPostJson (url, body, &inFlight); };
     refresh();
 }
 
 Manager::~Manager()
 {
-    pool.removeAllJobs (true, 12000);
+    // never hang (or kill a thread) at host quit or plug-in unload because the network is slow:
+    // a request in flight is cancelled and returns at once
+    inFlight.cancel();
+    pool.removeAllJobs (true, 3000);
+}
+
+juce::String Manager::stamp() const
+{
+    juce::StringArray products (config.productId);
+    products.addArray (config.alsoUnlockedBy);
+    juce::String s;
+    for (auto& p : products)
+    {
+        const auto f = fileFor (p);
+        s << (f.existsAsFile() ? juce::String (f.getLastModificationTime().toMilliseconds()) + ":" + juce::String (f.getSize()) : juce::String ("-")) << ";";
+    }
+    return s;
+}
+
+bool Manager::refreshIfChanged (int minIntervalMs)
+{
+    if (! enabled()) return false;
+    const auto nowMs = juce::Time::getMillisecondCounter();
+    if (minIntervalMs > 0 && nowMs - lastCheckMs.load() < (juce::uint32) minIntervalMs) return false;
+    lastCheckMs.store (nowMs);
+    const auto s = stamp();
+    {
+        const juce::ScopedLock sl (lock);
+        if (s == lastStamp) return false;
+    }
+    refresh();
+    return true;
 }
 
 juce::File Manager::fileFor (const juce::String& product) const
@@ -166,6 +216,7 @@ bool Manager::save (const Stored& s) const
 void Manager::refresh()
 {
     if (! enabled()) { isUnlocked.store (true); return; }
+    const auto s = stamp();   // taken first: a change after this point is caught by the next check
     auto mine = load (config.productId);
     bool ok = mine.valid;
     for (auto& partner : config.alsoUnlockedBy)
@@ -173,6 +224,7 @@ void Manager::refresh()
     {
         const juce::ScopedLock sl (lock);
         own = mine;
+        lastStamp = s;
     }
     isUnlocked.store (ok);
 }
@@ -242,14 +294,25 @@ Result Manager::deactivateBlocking()
     if (reply.status == 0)   // keep the local activation: deleting it now would strand the seat on the server
         return { false, juce::String::fromUTF8 ("Couldn't reach the server \xe2\x80\x94 your activation is unchanged. Check your connection and try again.") };
 
-    // 404 / 410: the server no longer knows this activation, so the local copy is stale either way
-    if (reply.status == 200 || reply.status == 404 || reply.status == 410)
+    const auto json = juce::JSON::parse (reply.body);
+    const auto code = json.isObject() ? json["code"].toString() : juce::String();
+    // Freed: the server confirms, or it already holds no seat for this computer (a reply lost after
+    // an earlier deactivation, or the other Vocalyst plug-in deactivated first). Anything else,
+    // including a 404 from a wrong address, keeps the local activation.
+    const bool freed = (reply.status == 200 && json.isObject() && (bool) json["ok"])
+                    || (reply.status == 403 && (code == "not_active_here" || code == "unknown_key"))
+                    || reply.status == 410;
+    if (freed)
     {
-        fileFor (config.productId).deleteFile();
+        const auto file = fileFor (config.productId);
+        file.deleteFile();
         refresh();
+        if (file.existsAsFile())
+            return { false, "Deactivated on the server, but " + file.getFullPathName() + " could not be removed. Delete it by hand." };
         return { true, "Deactivated. You can now activate on another computer." };
     }
-    const auto serverText = errorTextOf (juce::JSON::parse (reply.body));
+    refresh();   // the file may have changed under us (another plug-in)
+    const auto serverText = errorTextOf (json);
     if (serverText.isNotEmpty()) return { false, serverText };
     return { false, "Something went wrong (error " + juce::String (reply.status) + "). Please try again." };
 }
@@ -277,6 +340,7 @@ static std::unique_ptr<Manager>& sharedSlot() { static std::unique_ptr<Manager> 
 
 Manager& shared (const juce::String& productId, const juce::StringArray& alsoUnlockedBy)
 {
+    machineId();   // its cached value is created first, so it outlives the shared manager
     auto& slot = sharedSlot();
     if (slot == nullptr) slot = std::make_unique<Manager> (Config::forProduct (productId, alsoUnlockedBy));
     return *slot;
@@ -284,6 +348,7 @@ Manager& shared (const juce::String& productId, const juce::StringArray& alsoUnl
 
 void setSharedConfigForTesting (const Config& c)
 {
+    machineId();
     sharedSlot() = std::make_unique<Manager> (c);
 }
 

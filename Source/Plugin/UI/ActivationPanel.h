@@ -12,13 +12,14 @@ class ActivationPanel : public juce::Component, private juce::Timer
 public:
     // keyProductName: whose key unlocks it (Vocalyst Tune takes a Vocalyst key)
     ActivationPanel (license::Manager&, const juce::String& productName, const juce::String& keyProductName = {});
-    void refresh();                       // show or hide according to the license state
+    void refresh();                       // re-read the license state, then show or hide
     void paint (juce::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override;
     void mouseDown (const juce::MouseEvent&) override {}
 private:
     void timerCallback() override;
+    void updateVisibility();
     void submit();
     void setStatus (const juce::String& text, bool isError);
     juce::Rectangle<int> card() const;

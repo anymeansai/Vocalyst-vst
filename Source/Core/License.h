@@ -2,6 +2,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include <atomic>
+#include <mutex>
 #include <functional>
 
 namespace vocalyst::license
@@ -39,8 +40,18 @@ juce::String normaliseKey (const juce::String& typed);
 // public key and every field matches: version, an accepted product, the key and this computer.
 bool verifyLicense (const juce::String& license, const juce::String& signatureBase64, const juce::String& publicKeyHex,
                     const juce::StringArray& acceptedProducts, const juce::String& expectedKey, const juce::String& expectedMachineId);
+// Lets another thread cancel a request that is waiting on the network (plug-in unload, host quit).
+struct InFlight
+{
+    std::mutex mutex;
+    juce::WebInputStream* stream = nullptr;
+    bool cancelled = false;
+    void cancel();
+};
+
 // Blocking HTTPS POST with a JSON body. Only https:// (or http://localhost for development) is allowed.
-Response httpPostJson (const juce::String& url, const juce::String& jsonBody);
+// status 0 = nothing answered.
+Response httpPostJson (const juce::String& url, const juce::String& jsonBody, InFlight* registry = nullptr);
 
 //==============================================================================
 class Manager
@@ -55,7 +66,10 @@ public:
     juce::String maskedKey() const;  // "ABCDE-*****-*****-67890"
     const Config& getConfig() const  { return config; }
 
-    void refresh();                  // re-read the stored activation (another plug-in window may have changed it)
+    void refresh();                  // re-read the stored activation
+    // Cheap check (message thread, e.g. a processor timer): re-reads the activation when its file was
+    // created, changed or removed by another plug-in or window. At most once per minIntervalMs.
+    bool refreshIfChanged (int minIntervalMs = 1000);
 
     Result activateBlocking (const juce::String& typedKey);
     Result deactivateBlocking();
@@ -71,11 +85,16 @@ private:
     Stored load (const juce::String& product) const;
     bool save (const Stored&) const;
 
+    juce::String stamp() const;      // existence, time and size of the files that can unlock this product
+
     Config config;
     Transport transport;
     std::atomic<bool> isUnlocked { true };
     juce::CriticalSection lock;
     Stored own;
+    juce::String lastStamp;
+    std::atomic<juce::uint32> lastCheckMs { 0 };
+    InFlight inFlight;
     juce::ThreadPool pool { 1 };
 };
 

@@ -191,7 +191,7 @@ void FormantShifter::analyse()
     const juce::int64 newest = now - 1;
     if (! tracking)
     {
-        if (hintVoiced && (now & 31) == 0) tryStart (hintPeriod);
+        if (hintVoiced && (now & (juce::jmax (32, selfInterval / 8) - 1)) == 0) tryStart (hintPeriod);   // about every 0.7 ms at any rate
         if (! tracking && (now & (selfInterval - 1)) == 0)      // the detector has not caught up (new note, jump): look for ourselves
         {
             const float p = widePeriod();
@@ -466,7 +466,7 @@ bool FormantShifter::startRun (juce::int64 tOut)
         return true;
     }
     // analysis running behind the output (very low notes): use the newest ready mark, whole periods later
-    if (tracking && hi - lo >= 2)
+    if (! unity && tracking && hi - lo >= 2)   // at unity the delayed input is exact: never reuse a stale mark
     {
         const auto& m = mark (hi - 2);
         if (m.ready && ! m.last && m.period >= 1.f)
@@ -501,8 +501,15 @@ void FormantShifter::schedule (juce::int64 tOut)
         const bool unity = std::abs (r - 1.f) < kLockRatio;
         int k = -1; double s = 0.0;
 
-        if (unity && lastK >= lo && lastK + 1 < hi && lastS == mark (lastK).pos && ! mark (lastK).last && mark (lastK + 1).ready)
+        if (unity && lastK >= lo && lastK + 1 < hi && lastS == mark (lastK).pos && ! mark (lastK).last)
         {
+            if (! mark (lastK + 1).ready)
+            {
+                // very low notes: the next mark is not analysed in time. The delayed input tops up this
+                // fade-out (exact at unity) and a new run starts on the next mark once it is ready.
+                if ((double) (tOut + 1) >= lastS) running = false;
+                return;
+            }
             // riding the marks: every grain sits on its own mark and the output is the input itself
             k = lastK + 1; s = mark (k).pos;
         }

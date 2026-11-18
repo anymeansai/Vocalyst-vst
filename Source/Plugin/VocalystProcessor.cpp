@@ -305,6 +305,7 @@ void VocalystProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 //==============================================================================
 void VocalystProcessor::timerCallback()
 {
+    licenseManager.refreshIfChanged();   // activated or deactivated in the other Vocalyst plug-in or window
     const int want = desiredLatency.load();
     if (want != getLatencySamples())
         setLatencySamples (want);
