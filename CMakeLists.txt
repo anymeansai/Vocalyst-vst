@@ -119,6 +119,8 @@ juce_add_plugin(Vocalyst
     PRODUCT_NAME                "Vocalyst"
     COMPANY_NAME                "AnyMeans"
     BUNDLE_ID                   "ai.anymeans.vocalyst"
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "Vocalyst processes your microphone in the standalone app."
     PLUGIN_MANUFACTURER_CODE    Anym
     PLUGIN_CODE                 Vcl1
     FORMATS                     ${VOCALYST_FORMATS}
@@ -163,6 +165,8 @@ if (VOCALYST_BUILD_AUTOKEY)
         PRODUCT_NAME                "Vocalyst Auto Key"
         COMPANY_NAME                "AnyMeans"
         BUNDLE_ID                   "ai.anymeans.vocalystautokey"
+        MICROPHONE_PERMISSION_ENABLED TRUE
+        MICROPHONE_PERMISSION_TEXT "Vocalyst processes your microphone in the standalone app."
         PLUGIN_MANUFACTURER_CODE    Anym
         PLUGIN_CODE                 Vcak
         FORMATS                     ${VOCALYST_FORMATS}
@@ -193,6 +197,8 @@ if (VOCALYST_BUILD_TUNE)
         PRODUCT_NAME                "Vocalyst Tune"
         COMPANY_NAME                "AnyMeans"
         BUNDLE_ID                   "ai.anymeans.vocalysttune"
+        MICROPHONE_PERMISSION_ENABLED TRUE
+        MICROPHONE_PERMISSION_TEXT "Vocalyst processes your microphone in the standalone app."
         PLUGIN_MANUFACTURER_CODE    Anym
         PLUGIN_CODE                 Vctn
         FORMATS                     ${VOCALYST_FORMATS}

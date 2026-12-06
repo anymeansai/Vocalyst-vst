@@ -67,6 +67,12 @@ cp "$REPO/LICENSE" "$WORK/resources/license.txt"
 sed "s/@VERSION@/$VERSION/g" "$HERE/distribution.xml" > "$WORK/distribution.xml"
 
 PKG="$OUT_DIR/Vocalyst-$VERSION-macOS-Installer.pkg"
+# INSTALLER_SIGN_IDENTITY (e.g. "Developer ID Installer: ...") signs the package
+SIGN_ARGS=()
+if [ -n "${INSTALLER_SIGN_IDENTITY:-}" ]; then
+    SIGN_ARGS=(--sign "$INSTALLER_SIGN_IDENTITY" --timestamp)
+fi
+# ${arr[@]+...}: an empty array is "unbound" under set -u in macOS's bash 3.2
 productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK/pkgs" \
-             --resources "$WORK/resources" --version "$VERSION" "$PKG"
+             --resources "$WORK/resources" --version "$VERSION" ${SIGN_ARGS[@]+"${SIGN_ARGS[@]}"} "$PKG"
 echo "built $PKG"

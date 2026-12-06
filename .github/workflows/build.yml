@@ -14,6 +14,9 @@ on:
 
 env:
   BUILD_TYPE: Release
+  # SELFIAT LLC Developer ID identities (certificates live in the repository secrets)
+  MACOS_APP_IDENTITY: "Developer ID Application: SELFIAT LLC (2UX2878V62)"
+  MACOS_INSTALLER_IDENTITY: "Developer ID Installer: SELFIAT LLC (2UX2878V62)"
 
 jobs:
   build:
@@ -60,31 +63,157 @@ jobs:
         run: ${{ matrix.tests }}
 
       # ---------------------------------------------------------------- macOS
-      - name: Sign (ad-hoc) and package macOS bundles
+      # Developer ID signing + notarization. Needs all six secrets. A normal build without any of
+      # them stays unsigned (ad-hoc); a release without them fails and names what is missing.
+      - name: Check signing secrets (macOS)
+        if: runner.os == 'macOS'
+        env:
+          MACOS_APP_CERT_P12_BASE64: ${{ secrets.MACOS_APP_CERT_P12_BASE64 }}
+          MACOS_INSTALLER_CERT_P12_BASE64: ${{ secrets.MACOS_INSTALLER_CERT_P12_BASE64 }}
+          MACOS_CERT_P12_PASSWORD: ${{ secrets.MACOS_CERT_P12_PASSWORD }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          RELEASING: ${{ startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != '' }}
+        run: |
+          missing=""; present=0
+          for v in MACOS_APP_CERT_P12_BASE64 MACOS_INSTALLER_CERT_P12_BASE64 MACOS_CERT_P12_PASSWORD \
+                   ASC_API_KEY_ID ASC_API_ISSUER_ID ASC_API_KEY_P8_BASE64; do
+            if [ -n "${!v}" ]; then present=$((present + 1)); else missing="$missing $v"; fi
+          done
+          if [ "$present" -eq 0 ] && [ "$RELEASING" != "true" ]; then
+            echo "::notice::No Apple signing secrets in this repository: building unsigned (ad-hoc)."
+            echo "MACOS_SIGN=false" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::Missing or empty repository secrets:$missing. Nova re-uploads them (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          echo "MACOS_SIGN=true" >> "$GITHUB_ENV"
+
+      - name: Import signing certificates (macOS)
+        if: runner.os == 'macOS' && env.MACOS_SIGN == 'true'
+        env:
+          APP_P12: ${{ secrets.MACOS_APP_CERT_P12_BASE64 }}
+          INSTALLER_P12: ${{ secrets.MACOS_INSTALLER_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          TMP="${RUNNER_TEMP:?}"
+          KEYCHAIN_PATH="$TMP/app-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          import_p12() {   # <variable holding base64> <secret name>
+            local file="$TMP/$2.p12"
+            if ! printf '%s' "${!1}" | base64 --decode > "$file" 2>/dev/null || [ ! -s "$file" ]; then
+              rm -f "$file"; echo "::error::Secret $2 does not decode from base64. Nova re-uploads it."; exit 1
+            fi
+            if ! security import "$file" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH" > /dev/null; then
+              rm -f "$file"
+              echo "::error::Secret $2 could not be imported (wrong file, or MACOS_CERT_P12_PASSWORD does not match). Nova re-uploads it."
+              exit 1
+            fi
+            rm -f "$file"
+          }
+          import_p12 APP_P12 MACOS_APP_CERT_P12_BASE64
+          import_p12 INSTALLER_P12 MACOS_INSTALLER_CERT_P12_BASE64
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" > /dev/null
+          security find-identity -v "$KEYCHAIN_PATH" | grep -qF "$MACOS_APP_IDENTITY" \
+            || { echo "::error::MACOS_APP_CERT_P12_BASE64 does not hold \"$MACOS_APP_IDENTITY\"."; exit 1; }
+          security find-identity -v "$KEYCHAIN_PATH" | grep -qF "$MACOS_INSTALLER_IDENTITY" \
+            || { echo "::error::MACOS_INSTALLER_CERT_P12_BASE64 does not hold \"$MACOS_INSTALLER_IDENTITY\"."; exit 1; }
+          echo "signing identities imported"
+
+      - name: Sign and package macOS bundles
         if: runner.os == 'macOS'
         run: |
-          set -e
+          set -euo pipefail
+          # Developer ID + hardened runtime + secure timestamp when the certificates are present,
+          # ad-hoc otherwise. Nested code first (inside-out), then the bundle itself.
+          sign() {   # <bundle> [extra codesign args]
+            local bundle="$1"; shift
+            if [ "${MACOS_SIGN:-false}" = "true" ]; then
+              if [ -d "$bundle/Contents/Frameworks" ]; then
+                find "$bundle/Contents/Frameworks" \( -name "*.dylib" -o -name "*.framework" \) -prune -print0 \
+                  | xargs -0 -I{} codesign --force --options runtime --timestamp --sign "$MACOS_APP_IDENTITY" "{}"
+              fi
+              codesign --force --options runtime --timestamp --sign "$MACOS_APP_IDENTITY" "$@" "$bundle"
+              codesign --verify --strict --verbose=2 "$bundle"
+            else
+              codesign --force --deep --sign - "$bundle"
+            fi
+          }
           OUT=dist/Vocalyst-macOS
           mkdir -p "$OUT/VST3" "$OUT/AU" "$OUT/Standalone"
           for bundle in build/Vocalyst_artefacts/Release/VST3/*.vst3 build/VocalystTune_artefacts/Release/VST3/*.vst3 build/VocalystAutoKey_artefacts/Release/VST3/*.vst3; do
-            codesign --force --deep --sign - "$bundle"
+            sign "$bundle"
             cp -R "$bundle" "$OUT/VST3/"
           done
           for bundle in build/Vocalyst_artefacts/Release/AU/*.component build/VocalystTune_artefacts/Release/AU/*.component build/VocalystAutoKey_artefacts/Release/AU/*.component; do
-            codesign --force --deep --sign - "$bundle"
+            sign "$bundle"
             cp -R "$bundle" "$OUT/AU/"
           done
           for app in build/Vocalyst_artefacts/Release/Standalone/*.app build/VocalystTune_artefacts/Release/Standalone/*.app build/VocalystAutoKey_artefacts/Release/Standalone/*.app; do
-            codesign --force --deep --sign - "$app"
+            sign "$app" --entitlements installer/macos/standalone.entitlements
             cp -R "$app" "$OUT/Standalone/"
           done
           cp docs/INSTALL-macOS.md "$OUT/README.txt"
           lipo -archs "build/Vocalyst_artefacts/Release/VST3/Vocalyst.vst3/Contents/MacOS/Vocalyst"
-          cd dist && ditto -c -k --keepParent Vocalyst-macOS Vocalyst-macOS.zip
 
       - name: Build macOS installer (.pkg)
         if: runner.os == 'macOS'
-        run: installer/macos/build-pkg.sh build dist
+        run: |
+          set -euo pipefail
+          if [ "${MACOS_SIGN:-false}" = "true" ]; then export INSTALLER_SIGN_IDENTITY="$MACOS_INSTALLER_IDENTITY"; fi
+          installer/macos/build-pkg.sh build dist
+          if [ "${MACOS_SIGN:-false}" = "true" ]; then pkgutil --check-signature dist/Vocalyst-*-macOS-Installer.pkg; fi
+
+      - name: Notarize, staple and verify (macOS)
+        if: runner.os == 'macOS' && env.MACOS_SIGN == 'true'
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          TMP="${RUNNER_TEMP:?}"
+          PKG=$(ls dist/Vocalyst-*-macOS-Installer.pkg)
+          KEY_DIR=$(mktemp -d "$TMP/asc.XXXXXX")
+          trap 'rm -rf "${KEY_DIR:?}"' EXIT
+          if ! printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 --decode > "$KEY_DIR/AuthKey.p8" 2>/dev/null || [ ! -s "$KEY_DIR/AuthKey.p8" ]; then
+            echo "::error::Secret ASC_API_KEY_P8_BASE64 does not decode from base64. Nova re-uploads it."; exit 1
+          fi
+          AUTH=(--key "$KEY_DIR/AuthKey.p8" --key-id "$ASC_API_KEY_ID" --issuer "$ASC_API_ISSUER_ID")
+          if ! xcrun notarytool submit "$PKG" "${AUTH[@]}" --wait --timeout 1h --output-format json > "$TMP/notary.json"; then
+            echo "::error::notarytool submit failed (API key, its role, or network). Output:"; cat "$TMP/notary.json"; exit 1
+          fi
+          STATUS=$(jq -r '.status // empty' "$TMP/notary.json")
+          ID=$(jq -r '.id // empty' "$TMP/notary.json")
+          echo "notarization $ID: $STATUS"
+          if [ "$STATUS" != "Accepted" ]; then
+            if [ -n "$ID" ]; then xcrun notarytool log "$ID" "${AUTH[@]}" || true; fi
+            echo "::error::Notarization not accepted (status: ${STATUS:-unknown}). The log above names the cause."
+            exit 1
+          fi
+          xcrun stapler staple "$PKG"
+          xcrun stapler validate "$PKG"
+          spctl -a -vvv -t install "$PKG" 2>&1 | tee "$TMP/spctl.txt"
+          grep -q "source=Notarized Developer ID" "$TMP/spctl.txt" \
+            || { echo "::error::Gatekeeper does not accept the installer as Notarized Developer ID."; exit 1; }
+          # the loose bundles for the zip are the same notarized code: staple their tickets too
+          for b in dist/Vocalyst-macOS/*/*.vst3 dist/Vocalyst-macOS/*/*.component dist/Vocalyst-macOS/*/*.app; do
+            xcrun stapler staple "$b" > /dev/null || echo "::warning::could not staple $b"
+          done
+
+      - name: Zip macOS bundles
+        if: runner.os == 'macOS'
+        run: cd dist && ditto -c -k --keepParent Vocalyst-macOS Vocalyst-macOS.zip
 
       - name: Test-install the .pkg
         if: runner.os == 'macOS'
@@ -136,6 +265,12 @@ jobs:
           auval -v aufx Vcl1 Anym
           auval -v aufx Vctn Anym
           auval -v aufx Vcak Anym
+
+      - name: Remove signing keychain (macOS)
+        if: always() && runner.os == 'macOS'
+        run: |
+          if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "$KEYCHAIN_PATH" ]; then security delete-keychain "$KEYCHAIN_PATH"; fi
+          find "${RUNNER_TEMP:?}" -maxdepth 1 \( -name "*.p12" -o -name "asc.*" \) -exec rm -rf {} +
 
       # -------------------------------------------------------------- Windows
       - name: Package Windows build
