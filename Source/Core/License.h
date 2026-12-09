@@ -10,7 +10,7 @@ namespace vocalyst::license
 
 //==============================================================================
 // STORE CONSTANTS (AnyMeans store, spec: docs/LICENSING.md). An empty SERVER_BASE_URL switches licensing off.
-inline constexpr const char* SERVER_BASE_URL = "https://anymeans-store.selfiat-marketing.workers.dev";
+inline constexpr const char* SERVER_BASE_URL = "https://store.anymeansaudio.com";
 inline constexpr const char* PRODUCT_ID      = "prod_Ve87yi93nh2Rth";   // Vocalyst. Vocalyst Tune has no product of its own yet (TBD): it uses the Vocalyst key.
 // Ed25519 public key (raw 32 bytes, hex) that signs AMLIC1 licences
 inline constexpr const char* PUBLIC_KEY_HEX  = "7acdbd078095b8d36a9c91dfaa2166c820fbb382bc71d8659bfd1153231e2307";

@@ -29,7 +29,7 @@ private:
     license::Manager& licenseManager;
     Product product;
     juce::ComboBox themeBox, scaleBox, startBox, modeBox;
-    PillButton metersBtn { "ON" }, tipsBtn { "ON" }, linkBtn { "ON" }, matchBtn { "ON" }, liveBtn { "ON" };
+    PillButton metersBtn { "ON" }, tipsBtn { "ON" }, linkBtn { "ON" }, matchBtn { "ON" }, liveBtn { "ON" }, updatesBtn { "ON" };
     juce::TextButton presetsFolderBtn { "OPEN PRESETS FOLDER" }, communityFolderBtn { "OPEN COMMUNITY FOLDER" },
                      resetBtn { "RESET TO DEFAULTS" }, closeBtn { "DONE" }, deactivateBtn { "DEACTIVATE" };
     std::vector<Row> rows;

@@ -18,16 +18,15 @@ juce::String Info::text() const
 
 juce::String Info::urlForThisPlatform() const
 {
+    // the installer for this platform; none (button hidden) when the server has no link for it
    #if JUCE_MAC
-    const juce::String order[] { downloadUrlMac, notesUrl, downloadUrl };
+    const auto& u = downloadUrlMac;
    #elif JUCE_WINDOWS
-    const juce::String order[] { downloadUrl, notesUrl, downloadUrlMac };
+    const auto& u = downloadUrl;
    #else
-    const juce::String order[] { notesUrl, downloadUrl, downloadUrlMac };
+    const juce::String u;   // no Linux installer on the store
    #endif
-    for (auto& u : order)
-        if (u.startsWithIgnoreCase ("https://")) return u;
-    return {};
+    return u.startsWithIgnoreCase ("https://") ? u : juce::String();
 }
 
 juce::String Info::toJson() const
@@ -139,6 +138,7 @@ namespace
 {
 struct SettingsStorage final : Storage
 {
+    bool enabled() override                                   { return Settings::get().updateCheck(); }
     juce::int64 lastCheckMs() override                        { return Settings::get().updateLastCheckMs(); }
     void setLastCheckMs (juce::int64 v) override              { Settings::get().setUpdateLastCheckMs (v); }
     juce::String cachedJson() override                        { return Settings::get().updateCache(); }
@@ -168,7 +168,7 @@ Checker::~Checker()
 
 void Checker::start (std::function<void (const Info&)> onUpdate, juce::int64 nowMs)
 {
-    if (isThreadRunning() || serverBaseUrl.isEmpty()) return;
+    if (isThreadRunning() || serverBaseUrl.isEmpty() || ! storage.enabled()) return;   // switched off: no check at all
     callback = std::move (onUpdate);
 
     if (! isDue (storage.lastCheckMs(), nowMs))
@@ -197,7 +197,7 @@ void Checker::run()
 
 void Checker::deliver (const Info& info)
 {
-    if (callback != nullptr && shouldShow (info, currentVersion, storage.dismissedVersion()))
+    if (callback != nullptr && storage.enabled() && shouldShow (info, currentVersion, storage.dismissedVersion()))
         callback (info);
 }
 

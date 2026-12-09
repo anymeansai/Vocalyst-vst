@@ -7,7 +7,7 @@ plug-ins show an activation window and pass audio through unprocessed.
 
 | Constant | Value |
 | --- | --- |
-| `SERVER_BASE_URL` | `https://anymeans-store.selfiat-marketing.workers.dev` (empty = licensing off, everything unlocked) |
+| `SERVER_BASE_URL` | `https://store.anymeansaudio.com` (empty = licensing off, everything unlocked) |
 | `PRODUCT_ID` | `prod_Ve87yi93nh2Rth` (Vocalyst) |
 | `PUBLIC_KEY_HEX` | `7acdbd078095b8d36a9c91dfaa2166c820fbb382bc71d8659bfd1153231e2307` (Ed25519, raw 32 bytes) |
 | `SUPPORT_EMAIL` | `support@anymeansaudio.com` |

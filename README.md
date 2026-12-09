@@ -131,7 +131,8 @@ Details: [docs/LICENSING.md](docs/LICENSING.md).
 
 Once a day, shortly after the window opens, the plug-in asks the store for the latest version
 (`/api/version`) in the background. When a newer build is out, a small notice with a Download button
-appears in the bottom-right corner; dismissing it hides that version for good.
+appears in the bottom-right corner; dismissing it hides that version for good. Settings > Check for
+updates turns it off.
 
 ## License
 

@@ -10,6 +10,7 @@
 #include "../Source/Core/License.h"
 #include "../Source/Core/Ed25519.h"
 #include "../Source/Core/UpdateCheck.h"
+#include "../Source/Core/Settings.h"
 #include "../Source/Tune/TuneProcessor.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <juce_events/juce_events.h>
@@ -1206,7 +1207,7 @@ static void testLicense()
         Manager m (off);
         CHECK (! m.enabled() && m.unlocked(), "no server URL: licensing is off and the plug-in is unlocked");
         const auto live = Config::forProduct (PRODUCT_ID);
-        CHECK (live.serverBaseUrl == "https://anymeans-store.selfiat-marketing.workers.dev" && live.productId == "prod_Ve87yi93nh2Rth"
+        CHECK (live.serverBaseUrl == "https://store.anymeansaudio.com" && live.productId == "prod_Ve87yi93nh2Rth"
                && live.publicKeyHex == "7acdbd078095b8d36a9c91dfaa2166c820fbb382bc71d8659bfd1153231e2307", "shipping build talks to the AnyMeans store as Vocalyst");
     }
 
@@ -1358,10 +1359,12 @@ static void testUpdateCheck()
     CHECK (info.valid() && info.latestVersion == "1.4.0" && info.text() == "Vocalyst 1.4.0 is available", "the store's reply is read: " + info.text());
    #if JUCE_MAC
     CHECK (info.urlForThisPlatform().endsWith ("macOS.pkg"), "Download opens the Mac installer on macOS");
+    CHECK (parseReply (example.replace ("\"https://dl.example.com/Vocalyst-1.4.0-macOS.pkg\"", "null")).urlForThisPlatform().isEmpty(), "no Mac link: Download is hidden");
    #elif JUCE_WINDOWS
     CHECK (info.urlForThisPlatform().endsWith ("Windows.exe"), "Download opens the Windows installer on Windows");
+    CHECK (parseReply (example.replace ("\"https://dl.example.com/Vocalyst-1.4.0-Windows.exe\"", "null")).urlForThisPlatform().isEmpty(), "no Windows link: Download is hidden");
    #else
-    CHECK (info.urlForThisPlatform() == "https://anymeansaudio.com/vocalyst", "Download opens the product page on Linux");
+    CHECK (info.urlForThisPlatform().isEmpty(), "no Linux installer: Download is hidden on Linux");
    #endif
     CHECK (parseReply (example.replace ("\"message\":null", "\"message\":\"Big update: new tuner!\"")).text() == "Big update: new tuner!", "the server's message is shown when present");
     CHECK (! parseReply (example.replace ("\"1.4.0\"", "null")).valid(), "latestVersion null (unreleased) is no update");
@@ -1388,7 +1391,8 @@ static void testUpdateCheck()
 
     struct MemoryStorage : Storage
     {
-        juce::int64 last = 0; juce::String cache, dismissed;
+        bool on = true; juce::int64 last = 0; juce::String cache, dismissed;
+        bool enabled() override { return on; }
         juce::int64 lastCheckMs() override { return last; }
         void setLastCheckMs (juce::int64 v) override { last = v; }
         juce::String cachedJson() override { return cache; }
@@ -1417,6 +1421,15 @@ static void testUpdateCheck()
             Checker again ("prod_Ve87yi93nh2Rth", "1.3.0", mem, counting, "https://store.test");
             again.start ([&] (const Info& i) { shown = i.latestVersion; }, t0 + 2 * hour);
             CHECK (shown.isEmpty() && mem.dismissed == "1.4.0", "after dismissing, that version stays hidden");
+        }
+        {
+            MemoryStorage off; off.on = false; off.cache = info.toJson();
+            calls = 0;
+            juce::String shown;
+            Checker c ("prod_Ve87yi93nh2Rth", "1.3.0", off, counting, "https://store.test");
+            c.start ([&] (const Info& i) { shown = i.latestVersion; }, t0 + 30 * hour);
+            juce::Thread::sleep (200);
+            CHECK (calls == 0 && shown.isEmpty() && off.last == 0, "switched off in Settings: no request and nothing shown");
         }
     }
     {

@@ -22,7 +22,7 @@ struct Info
 
     bool valid() const                       { return latestVersion.isNotEmpty(); }
     juce::String text() const;               // server message, else "<product> <version> is available"
-    juce::String urlForThisPlatform() const; // https only; empty when there is none
+    juce::String urlForThisPlatform() const; // macOS: downloadUrlMac, Windows: downloadUrl; https only, else empty
     juce::String toJson() const;
     static Info fromJson (const juce::String&);
 };
@@ -42,6 +42,7 @@ Info fetchLatest (const juce::String& serverBaseUrl, const juce::String& product
 struct Storage
 {
     virtual ~Storage() = default;
+    virtual bool enabled() = 0;    // the "Check for updates" setting
     virtual juce::int64 lastCheckMs() = 0;
     virtual void setLastCheckMs (juce::int64) = 0;
     virtual juce::String cachedJson() = 0;

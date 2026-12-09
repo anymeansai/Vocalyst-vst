@@ -152,6 +152,7 @@ void TuneEditor::applyTheme()
     ui::setTheme ((ui::ThemeId) juce::jlimit (0, 2, s.theme()));
     lnf.applyTheme();
     tooltips.setMillisecondsBeforeTipAppears (s.tooltips() ? 600 : 1000000);
+    if (! s.updateCheck()) updateBanner.setVisible (false);
     const float newScale = juce::jlimit (0.75f, 2.f, s.uiScale());
     if (std::abs (newScale - scale) > 0.001f || getWidth() == 0)
     {

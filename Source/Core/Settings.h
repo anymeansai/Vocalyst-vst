@@ -22,6 +22,7 @@ public:
     bool  autoKeyLinkDefault() const { return props.getBoolValue ("autoKeyLink", false); }
     bool  gainMatchDefault() const { return props.getBoolValue ("gainMatch", false); }
     bool  liveDefault() const      { return props.getBoolValue ("live", false); }
+    bool  updateCheck() const      { return props.getBoolValue ("updateCheck", true); }
 
     void setTheme (int v)              { set ("theme", v); }
     void setUiScale (float v)          { set ("uiScale", (double) v); }
@@ -32,6 +33,7 @@ public:
     void setAutoKeyLinkDefault (bool v){ set ("autoKeyLink", v); }
     void setGainMatchDefault (bool v)  { set ("gainMatch", v); }
     void setLiveDefault (bool v)       { set ("live", v); }
+    void setUpdateCheck (bool v)       { set ("updateCheck", v); }
     // update check (no change message: nothing on screen depends on these)
     juce::int64  updateLastCheckMs() const          { return props.getValue ("updateLastCheck", "0").getLargeIntValue(); }
     juce::String updateCache() const                { return props.getValue ("updateCache"); }

@@ -18,6 +18,7 @@ SettingsPanel::SettingsPanel (license::Manager& lm, Product p) : licenseManager 
     setupToggle (tipsBtn, [&s] (bool on) { s.setTooltips (on); });
     setupToggle (linkBtn, [&s] (bool on) { s.setAutoKeyLinkDefault (on); });
     setupToggle (liveBtn, [&s] (bool on) { s.setLiveDefault (on); });
+    setupToggle (updatesBtn, [&s] (bool on) { s.setUpdateCheck (on); });
 
     rows.push_back ({ "Theme",          "Brushed Metal, White or Dark. Applies to every Vocalyst window.", &themeBox });
     rows.push_back ({ "Interface size", "Scale the whole plugin window.",                                  &scaleBox });
@@ -35,6 +36,7 @@ SettingsPanel::SettingsPanel (license::Manager& lm, Product p) : licenseManager 
     rows.push_back ({ "Live mode on open", "Zero-latency tracking mode is switched on for new instances.", &liveBtn });
     rows.push_back ({ "Auto Key link",     "New instances follow Vocalyst Auto Key automatically.",        &linkBtn });
     rows.push_back ({ "Tooltips",          "Show hints when hovering over controls.",                      &tipsBtn });
+    rows.push_back ({ "Check for updates", "Once a day, ask the AnyMeans store whether a newer version is out.", &updatesBtn });
     if (licenseManager.enabled())
     {
         addAndMakeVisible (deactivateBtn);
@@ -96,7 +98,7 @@ void SettingsPanel::refreshFromSettings()
     startBox.setSelectedId (juce::jlimit (0, 3, s.startPage()) + 1, juce::dontSendNotification);
     modeBox.setSelectedId (juce::jlimit (0, 2, s.defaultMode()) + 1, juce::dontSendNotification);
     auto setT = [] (PillButton& b, bool on) { b.setActive (on); b.setButtonText (on ? "ON" : "OFF"); };
-    setT (metersBtn, s.metersOnOpen()); setT (tipsBtn, s.tooltips()); setT (linkBtn, s.autoKeyLinkDefault()); setT (matchBtn, s.gainMatchDefault()); setT (liveBtn, s.liveDefault());
+    setT (metersBtn, s.metersOnOpen()); setT (tipsBtn, s.tooltips()); setT (linkBtn, s.autoKeyLinkDefault()); setT (matchBtn, s.gainMatchDefault()); setT (liveBtn, s.liveDefault()); setT (updatesBtn, s.updateCheck());
     deactivateBtn.setEnabled (licenseManager.hasOwnActivation());
     updating = false;
     repaint();
