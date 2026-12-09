@@ -119,7 +119,7 @@ target_link_libraries(VocalystCore INTERFACE
 juce_add_plugin(Vocalyst
     NEEDS_CURL                  ${VOCALYST_NEEDS_CURL}
     PRODUCT_NAME                "Vocalyst"
-    COMPANY_NAME                "AnyMeans"
+    COMPANY_NAME                "AnyMeans Audio"
     BUNDLE_ID                   "ai.anymeans.vocalyst"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Vocalyst processes your microphone in the standalone app."
@@ -166,7 +166,7 @@ if (VOCALYST_BUILD_AUTOKEY)
     juce_add_plugin(VocalystAutoKey
         NEEDS_CURL                  ${VOCALYST_NEEDS_CURL}
         PRODUCT_NAME                "Vocalyst Auto Key"
-        COMPANY_NAME                "AnyMeans"
+        COMPANY_NAME                "AnyMeans Audio"
         BUNDLE_ID                   "ai.anymeans.vocalystautokey"
         MICROPHONE_PERMISSION_ENABLED TRUE
         MICROPHONE_PERMISSION_TEXT "Vocalyst processes your microphone in the standalone app."
@@ -198,7 +198,7 @@ if (VOCALYST_BUILD_TUNE)
     juce_add_plugin(VocalystTune
         NEEDS_CURL                  ${VOCALYST_NEEDS_CURL}
         PRODUCT_NAME                "Vocalyst Tune"
-        COMPANY_NAME                "AnyMeans"
+        COMPANY_NAME                "AnyMeans Audio"
         BUNDLE_ID                   "ai.anymeans.vocalysttune"
         MICROPHONE_PERMISSION_ENABLED TRUE
         MICROPHONE_PERMISSION_TEXT "Vocalyst processes your microphone in the standalone app."

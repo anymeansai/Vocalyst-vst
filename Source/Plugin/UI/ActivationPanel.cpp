@@ -111,7 +111,7 @@ void ActivationPanel::paint (juce::Graphics& g)
     g.drawFittedText ("Enter your " + keyName + " license key from your purchase email. You only do this once on this computer; after that the plug-in works offline. Until then, audio passes through unprocessed.",
                       r.removeFromTop (54), juce::Justification::centred, 3);
     g.setFont (font (11.5f));
-    g.drawFittedText ("Each key works on 2 computers. Moving? Deactivate in Settings on the old one first.   Help: " + manager.getConfig().supportEmail,
+    g.drawFittedText ("Moving to a new computer? Deactivate in Settings on the old one first.   Help: " + manager.getConfig().supportEmail,
                       c.reduced (32, 0).removeFromBottom (44).removeFromTop (20), juce::Justification::centred, 1);
 }
 

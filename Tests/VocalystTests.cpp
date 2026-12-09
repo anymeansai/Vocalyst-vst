@@ -1232,9 +1232,9 @@ static void testLicense()
         next = { 403, "{}" };
         r = m.activateBlocking (key);
         CHECK (! r.ok && r.message == "That key isn't valid for this product.", "403 without text falls back to a clear message");
-        next = { 409, "{\"ok\":false,\"error\":\"This key is already active on 2 computers.\"}" };
+        next = { 409, "{\"ok\":false,\"error\":\"This key is already active on another computer.\"}" };
         r = m.activateBlocking (key);
-        CHECK (! r.ok && r.message.startsWith ("This key is already active on 2 computers.") && r.message.contains ("support@example.com") && r.message.contains ("Deactivate"),
+        CHECK (! r.ok && r.message.startsWith ("This key is already active on another computer.") && r.message.contains ("support@example.com") && r.message.contains ("Deactivate"),
                "409 shows the server text plus what to do");
         next = { 500, "oops" };
         r = m.activateBlocking (key);

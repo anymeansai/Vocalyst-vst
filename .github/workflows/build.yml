@@ -14,9 +14,9 @@ on:
 
 env:
   BUILD_TYPE: Release
-  # SELFIAT LLC Developer ID identities (certificates live in the repository secrets)
-  MACOS_APP_IDENTITY: "Developer ID Application: SELFIAT LLC (2UX2878V62)"
-  MACOS_INSTALLER_IDENTITY: "Developer ID Installer: SELFIAT LLC (2UX2878V62)"
+  # Apple Developer team that owns the Developer ID certificates (in the repository secrets).
+  # The full identity names are read from the certificates at build time.
+  MACOS_TEAM_ID: "2UX2878V62"
 
 jobs:
   build:
@@ -124,10 +124,14 @@ jobs:
           import_p12 INSTALLER_P12 MACOS_INSTALLER_CERT_P12_BASE64
           security list-keychain -d user -s "$KEYCHAIN_PATH"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" > /dev/null
-          security find-identity -v "$KEYCHAIN_PATH" | grep -qF "$MACOS_APP_IDENTITY" \
-            || { echo "::error::MACOS_APP_CERT_P12_BASE64 does not hold \"$MACOS_APP_IDENTITY\"."; exit 1; }
-          security find-identity -v "$KEYCHAIN_PATH" | grep -qF "$MACOS_INSTALLER_IDENTITY" \
-            || { echo "::error::MACOS_INSTALLER_CERT_P12_BASE64 does not hold \"$MACOS_INSTALLER_IDENTITY\"."; exit 1; }
+          identity() {   # full name of the "<kind>: ... (TEAM)" identity in the temporary keychain
+            security find-identity -v "$KEYCHAIN_PATH" | sed -n 's/.*"\(\(Developer ID '"$1"'\): .*('"$MACOS_TEAM_ID"')\)".*/\1/p' | head -n 1
+          }
+          APP_ID=$(identity Application); INST_ID=$(identity Installer)
+          [ -n "$APP_ID" ]  || { echo "::error::MACOS_APP_CERT_P12_BASE64 holds no Developer ID Application identity for team $MACOS_TEAM_ID."; exit 1; }
+          [ -n "$INST_ID" ] || { echo "::error::MACOS_INSTALLER_CERT_P12_BASE64 holds no Developer ID Installer identity for team $MACOS_TEAM_ID."; exit 1; }
+          echo "MACOS_APP_IDENTITY=$APP_ID" >> "$GITHUB_ENV"
+          echo "MACOS_INSTALLER_IDENTITY=$INST_ID" >> "$GITHUB_ENV"
           echo "signing identities imported"
 
       - name: Sign and package macOS bundles
@@ -164,6 +168,7 @@ jobs:
             cp -R "$app" "$OUT/Standalone/"
           done
           cp docs/INSTALL-macOS.md "$OUT/README.txt"
+          cp installer/EULA.txt "$OUT/EULA.txt"; cp installer/PRIVACY.txt "$OUT/Privacy Policy.txt"
           lipo -archs "build/Vocalyst_artefacts/Release/VST3/Vocalyst.vst3/Contents/MacOS/Vocalyst"
 
       - name: Build macOS installer (.pkg)
@@ -286,6 +291,7 @@ jobs:
           cp build/Vocalyst_artefacts/Release/Standalone/*.exe "$OUT/Standalone/"
           cp build/VocalystAutoKey_artefacts/Release/Standalone/*.exe "$OUT/Standalone/"
           cp build/VocalystTune_artefacts/Release/Standalone/*.exe "$OUT/Standalone/"
+          cp installer/EULA.txt "$OUT/EULA.txt"; cp installer/PRIVACY.txt "$OUT/Privacy Policy.txt"
           cd dist && 7z a -r Vocalyst-Windows.zip Vocalyst-Windows > /dev/null
 
       - name: Upload Windows build
@@ -308,6 +314,7 @@ jobs:
           cp build/Vocalyst_artefacts/Release/Standalone/Vocalyst "$OUT/Standalone/"
           cp "build/VocalystAutoKey_artefacts/Release/Standalone/Vocalyst Auto Key" "$OUT/Standalone/"
           cp "build/VocalystTune_artefacts/Release/Standalone/Vocalyst Tune" "$OUT/Standalone/"
+          cp installer/EULA.txt "$OUT/EULA.txt"; cp installer/PRIVACY.txt "$OUT/Privacy Policy.txt"
           cd dist && tar czf Vocalyst-Linux.tar.gz Vocalyst-Linux
 
       - name: Upload Linux build

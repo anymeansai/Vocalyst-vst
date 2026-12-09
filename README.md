@@ -126,7 +126,7 @@ Tests              offline test runner and headless screenshot tool
 ## Activation
 
 Vocalyst needs a license key from the AnyMeans store. Enter it once in the activation window; after
-that the plug-in works offline. Each key works on 2 computers (deactivate in Settings to move it).
+that the plug-in works offline. To move it to another computer, deactivate in Settings first.
 Details: [docs/LICENSING.md](docs/LICENSING.md).
 
 Once a day, shortly after the window opens, the plug-in asks the store for the latest version
@@ -136,5 +136,6 @@ updates turns it off.
 
 ## License
 
-Proprietary, closed source. Copyright (c) 2026 Any Means Audio, all rights reserved. See [LICENSE](LICENSE).
+Proprietary, closed source. Copyright (c) 2026 AnyMeans Audio, all rights reserved. See [LICENSE](LICENSE). The installers include
+the end-user licence ([installer/EULA.txt](installer/EULA.txt)) and privacy policy ([installer/PRIVACY.txt](installer/PRIVACY.txt)).
 JUCE is (c) Raw Material Software and is downloaded at configure time under its own license; Inter is under the SIL OFL.

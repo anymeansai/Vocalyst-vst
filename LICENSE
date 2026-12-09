@@ -1,5 +1,5 @@
 Vocalyst, Vocalyst Tune and Vocalyst Auto Key
-Copyright (c) 2026 Any Means Audio. All rights reserved.
+Copyright (c) 2026 AnyMeans Audio. All rights reserved.
 
 This software and its source code are proprietary and confidential.
 
@@ -7,15 +7,9 @@ No licence is granted to copy, modify, merge, publish, distribute, sublicense or
 code, or to build and distribute binaries from it, without prior written permission from the
 copyright holder. The source being readable online does not make it open source.
 
-END-USER LICENCE (installers and binaries released by the copyright holder)
-You may install and use the plugins on computers you own or control, subject to the activation
-terms of your purchase. You may not reverse engineer, redistribute, rent, resell or sublicense the
-software, or remove or bypass its licence checks.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
-NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+END USERS
+Use of the plug-ins is governed by the End User Licence Agreement in installer/EULA.txt, which every
+installer shows and includes. The privacy policy is in installer/PRIVACY.txt.
 
 Third-party components
 - JUCE (c) Raw Material Software Limited, used under the JUCE 8 licence terms.

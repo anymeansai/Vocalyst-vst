@@ -27,7 +27,7 @@ Vocalyst's activation on the same computer: activating or deactivating in either
   (`~/Library/Application Support/Vocalyst`, `%APPDATA%\Vocalyst`, `~/.config/Vocalyst`). It is
   separate from `settings.xml`, so "Reset to defaults" does not remove it. After that the
   plug-in never needs the network again.
-- **409** (every machine slot of the key is taken; keys allow 2 computers): the server's text, then
+- **409** (the key is already active on another computer): the server's text, then
   "Deactivate it on one of them first, or contact support@anymeansaudio.com."
 - **403** (invalid key, or a key for another plug-in): the server's text.
 - **No answer:** "Couldn't reach the server — check your connection and try again."

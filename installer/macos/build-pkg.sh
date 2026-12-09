@@ -63,7 +63,15 @@ pkgbuild --nopayload --scripts "$HERE/scripts" \
          --identifier "ai.anymeans.vocalyst.finish" --version "$VERSION" "$WORK/pkgs/finish.pkg"
 
 cp "$HERE/resources/"*.html "$WORK/resources/"
-cp "$REPO/LICENSE" "$WORK/resources/license.txt"
+# EULA and privacy policy, word for word, wrapped as UTF-8 HTML for the Installer panes
+as_html() {
+    { printf '<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font:13px -apple-system,Helvetica,sans-serif;}'
+      printf 'pre{white-space:pre-wrap;font:inherit;margin:0;}</style></head><body><pre>'
+      sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' "$1"
+      printf '</pre></body></html>\n'; } > "$2"
+}
+as_html "$REPO/installer/EULA.txt"    "$WORK/resources/eula.html"
+as_html "$REPO/installer/PRIVACY.txt" "$WORK/resources/privacy.html"
 sed "s/@VERSION@/$VERSION/g" "$HERE/distribution.xml" > "$WORK/distribution.xml"
 
 PKG="$OUT_DIR/Vocalyst-$VERSION-macOS-Installer.pkg"

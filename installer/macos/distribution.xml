@@ -5,7 +5,8 @@
     <options customize="allow" require-scripts="false" rootVolumeOnly="true" hostArchitectures="x86_64,arm64"/>
     <domains enable_localSystem="true"/>
     <welcome file="welcome.html" mime-type="text/html"/>
-    <license file="license.txt" mime-type="text/plain"/>
+    <readme file="privacy.html" mime-type="text/html"/>
+    <license file="eula.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
 
     <choices-outline>
