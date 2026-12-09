@@ -36,7 +36,7 @@ void FormantShifter::reset()
     for (auto& c : ola)   std::fill (c.begin(), c.end(), 0.f);
     std::fill (mono.begin(), mono.end(), 0.f);
     std::fill (edge.begin(), edge.end(), 0.f);
-    now = kBase;
+    now = kBase; hintedStarts = 0;
     lo = hi = 0;
     tracking = false; running = false;
     period = lastP = (float) (0.005 * sr);
@@ -191,7 +191,7 @@ void FormantShifter::analyse()
     const juce::int64 newest = now - 1;
     if (! tracking)
     {
-        if (hintVoiced && (now & (juce::jmax (32, selfInterval / 8) - 1)) == 0) tryStart (hintPeriod);   // about every 0.7 ms at any rate
+        if (hintVoiced && (now & (juce::jmax (32, selfInterval / 8) - 1)) == 0) { ++hintedStarts; tryStart (hintPeriod); }   // about every 0.7 ms at any rate
         if (! tracking && (now & (selfInterval - 1)) == 0)      // the detector has not caught up (new note, jump): look for ourselves
         {
             const float p = widePeriod();

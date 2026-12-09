@@ -378,7 +378,9 @@ static void testFormantShifter()
         const auto t0 = juce::Time::getHighResolutionTicks();
         for (int i = 0; i < (int) hi; ++i) { float fr[2] { 0.3f * (rng.nextFloat() * 2.f - 1.f), 0.f }; fr[1] = fr[0]; s.processFrame (fr, fr, 2); }
         const double secs = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
-        CHECK (secs < 0.25, "voiced hint on noise at 192 kHz costs " + juce::String (100.0 * secs, 1) + " % of real time");
+        // count the expensive retries rather than time them (shared CI machines vary): one per ~0.7 ms, not one per 32 samples
+        CHECK (s.hintedStartAttempts() <= 1600, "voiced hint on noise at 192 kHz: " + juce::String (s.hintedStartAttempts()) + " lock attempts per second ("
+               + juce::String (100.0 * secs, 1) + " % of real time here)");
     }
 
     // 7. nothing breaks it: every sample rate, wild settings, silence, clicks, DC, noise

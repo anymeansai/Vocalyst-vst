@@ -319,19 +319,19 @@ Result Manager::deactivateBlocking()
 
 void Manager::activate (const juce::String& typedKey, std::function<void (Result)> done)
 {
-    pool.addJob ([this, typedKey, done = std::move (done)]
+    pool.addJob ([this, typedKey, cb = std::move (done)]
     {
-        const auto r = activateBlocking (typedKey);
-        juce::MessageManager::callAsync ([done, r] { if (done) done (r); });
+        const auto result = activateBlocking (typedKey);
+        juce::MessageManager::callAsync ([cb, result] { if (cb) cb (result); });
     });
 }
 
 void Manager::deactivate (std::function<void (Result)> done)
 {
-    pool.addJob ([this, done = std::move (done)]
+    pool.addJob ([this, cb = std::move (done)]
     {
-        const auto r = deactivateBlocking();
-        juce::MessageManager::callAsync ([done, r] { if (done) done (r); });
+        const auto result = deactivateBlocking();
+        juce::MessageManager::callAsync ([cb, result] { if (cb) cb (result); });
     });
 }
 

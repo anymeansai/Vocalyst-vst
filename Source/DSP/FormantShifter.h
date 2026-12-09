@@ -36,6 +36,7 @@ public:
 
     int  latencySamples() const     { return latency; }
     bool isTracking() const         { return tracking; }
+    juce::int64 hintedStartAttempts() const { return hintedStarts; }   // for tests: the CPU cost driver while nothing repeats
     float trackedPeriod() const     { return period; }
 
 private:
@@ -79,7 +80,7 @@ private:
 
     double sr = 44100.0;
     int    channels = 2, latency = 1279, size = 8192, selfInterval = 256;
-    juce::int64 mask = 8191, now = 0;
+    juce::int64 mask = 8191, now = 0, hintedStarts = 0;
     float  minPeriod = 30.f, maxPeriod = 1160.f;
     float  ratio = 1.f, formant = 1.f;
     float  hintPeriod = 0.f; bool hintVoiced = false;
