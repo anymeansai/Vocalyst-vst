@@ -64,6 +64,7 @@ set(VOCALYST_CORE_SOURCES
     Source/Core/Settings.cpp
     Source/Core/License.cpp
     Source/Core/Ed25519.cpp
+    Source/Core/UpdateCheck.cpp
 )
 
 # Embedded assets (Inter typeface, SIL OFL)
@@ -93,6 +94,7 @@ add_library(VocalystCore INTERFACE)
 target_sources(VocalystCore INTERFACE ${VOCALYST_CORE_SOURCES})
 target_include_directories(VocalystCore INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
 target_compile_definitions(VocalystCore INTERFACE
+    VOCALYST_VERSION_STRING="${PROJECT_VERSION}"
     JUCE_WEB_BROWSER=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
@@ -151,6 +153,7 @@ target_sources(Vocalyst PRIVATE
     Source/Plugin/UI/TuneView.cpp
     Source/Plugin/UI/SettingsPanel.cpp
     Source/Plugin/UI/ActivationPanel.cpp
+    Source/Plugin/UI/UpdateBanner.cpp
     Source/Plugin/UI/AutoKeyMenu.cpp
     Source/Plugin/ParamLayout.cpp)
 
@@ -220,6 +223,7 @@ if (VOCALYST_BUILD_TUNE)
         Source/Plugin/UI/TuneView.cpp
         Source/Plugin/UI/SettingsPanel.cpp
         Source/Plugin/UI/ActivationPanel.cpp
+    Source/Plugin/UI/UpdateBanner.cpp
         Source/Plugin/UI/AutoKeyMenu.cpp)
 
     target_link_libraries(VocalystTune PRIVATE VocalystCore juce::juce_recommended_lto_flags)
@@ -248,6 +252,7 @@ if (VOCALYST_BUILD_TESTS)
     Source/Plugin/UI/TuneView.cpp
     Source/Plugin/UI/SettingsPanel.cpp
     Source/Plugin/UI/ActivationPanel.cpp
+    Source/Plugin/UI/UpdateBanner.cpp
     Source/Plugin/UI/AutoKeyMenu.cpp
     Source/Plugin/ParamLayout.cpp
     Source/Tune/TuneProcessor.cpp
@@ -289,6 +294,7 @@ if (VOCALYST_BUILD_SCREENSHOT)
         Source/Plugin/UI/TuneView.cpp
         Source/Plugin/UI/SettingsPanel.cpp
         Source/Plugin/UI/ActivationPanel.cpp
+    Source/Plugin/UI/UpdateBanner.cpp
         Source/Plugin/UI/AutoKeyMenu.cpp
         Source/Plugin/ParamLayout.cpp
         Source/Tune/TuneProcessor.cpp

@@ -125,6 +125,14 @@ public:
             editor->showTab (0);  save (*editor, dir.getChildFile (prefix + "presets.png"));
             editor->showTab (2);  save (*editor, dir.getChildFile (prefix + "tune.png"));
             editor->showTab (3);  save (*editor, dir.getChildFile (prefix + "community.png"));
+            editor->showTab (1);
+            {
+                vocalyst::update::Info u;
+                u.product = "Vocalyst"; u.latestVersion = "1.4.0"; u.notesUrl = "https://anymeansaudio.com/vocalyst";
+                u.downloadUrl = "https://example.com/w.exe"; u.downloadUrlMac = "https://example.com/m.pkg";
+                editor->showUpdateNotice (u);
+                save (*editor, dir.getChildFile (prefix + "update.png"));
+            }
             editor->showTab (1);  editor->openAnalyze();  save (*editor, dir.getChildFile (prefix + "analyze.png"));
             editor->openSettings(); save (*editor, dir.getChildFile (prefix + "settings.png"));
             window->clearContentComponent();

@@ -9,6 +9,7 @@
 #include "../Source/Core/MeterEngine.h"
 #include "../Source/Core/License.h"
 #include "../Source/Core/Ed25519.h"
+#include "../Source/Core/UpdateCheck.h"
 #include "../Source/Tune/TuneProcessor.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <juce_events/juce_events.h>
@@ -1342,6 +1343,109 @@ static void testLicense()
     dir.deleteRecursively();
 }
 
+// Update check: version maths, the store's reply, once-a-day throttling, dismissal and cancellation.
+static void testUpdateCheck()
+{
+    std::cout << "Update check\n";
+    using namespace vocalyst::update;
+    CHECK (compareVersions ("1.10.0", "1.9.9") > 0 && compareVersions ("1.3", "1.3.0") == 0 && compareVersions ("v1.4.0", "1.3.0") > 0
+           && compareVersions ("1.3.0", "1.3.1") < 0 && compareVersions ("2.0.0-beta", "2.0.0") == 0, "versions compare numerically");
+    CHECK (juce::String (THIS_VERSION) == "1.3.0" || compareVersions (THIS_VERSION, "1.3.0") > 0, "this build knows its own version (" + juce::String (THIS_VERSION) + ")");
+
+    const juce::String example = R"({"ok":true,"product":"Vocalyst","latestVersion":"1.4.0","downloadUrl":"https://dl.example.com/Vocalyst-1.4.0-Windows.exe",)"
+                                 R"("downloadUrlMac":"https://dl.example.com/Vocalyst-1.4.0-macOS.pkg","notesUrl":"https://anymeansaudio.com/vocalyst","message":null})";
+    const auto info = parseReply (example);
+    CHECK (info.valid() && info.latestVersion == "1.4.0" && info.text() == "Vocalyst 1.4.0 is available", "the store's reply is read: " + info.text());
+   #if JUCE_MAC
+    CHECK (info.urlForThisPlatform().endsWith ("macOS.pkg"), "Download opens the Mac installer on macOS");
+   #elif JUCE_WINDOWS
+    CHECK (info.urlForThisPlatform().endsWith ("Windows.exe"), "Download opens the Windows installer on Windows");
+   #else
+    CHECK (info.urlForThisPlatform() == "https://anymeansaudio.com/vocalyst", "Download opens the product page on Linux");
+   #endif
+    CHECK (parseReply (example.replace ("\"message\":null", "\"message\":\"Big update: new tuner!\"")).text() == "Big update: new tuner!", "the server's message is shown when present");
+    CHECK (! parseReply (example.replace ("\"1.4.0\"", "null")).valid(), "latestVersion null (unreleased) is no update");
+    CHECK (! parseReply (example.replace ("\"ok\":true", "\"ok\":false")).valid() && ! parseReply ("<html>oops").valid() && ! parseReply ({}).valid(),
+           "ok:false, bad JSON and empty replies are ignored");
+    {
+        auto unsafe = parseReply (example.replace ("https://", "http://"));
+        CHECK (unsafe.urlForThisPlatform().isEmpty(), "only https links are ever opened");
+    }
+
+    CHECK (shouldShow (info, "1.3.0", {}) && ! shouldShow (info, "1.4.0", {}) && ! shouldShow (info, "1.5.0", {}), "shown only when the store has a newer version");
+    CHECK (! shouldShow (info, "1.3.0", "1.4.0") && shouldShow (info, "1.3.0", "1.3.5"), "a dismissed version never shows again; a newer one does");
+    const juce::int64 hour = 60 * 60 * 1000, t0 = 1'800'000'000'000;
+    CHECK (isDue (0, t0) && ! isDue (t0, t0 + hour) && isDue (t0, t0 + 25 * hour) && isDue (t0 + hour, t0), "at most one check a day");
+
+    juce::String lastUrl;
+    int calls = 0;
+    Fetch fake = [&] (const juce::String& url, license::InFlight*) { lastUrl = url; ++calls; return license::Response { 200, example }; };
+    CHECK (fetchLatest ("https://store.test/", "prod_Ve87yi93nh2Rth", fake, nullptr).valid() && lastUrl == "https://store.test/api/version?product=prod_Ve87yi93nh2Rth",
+           "asks /api/version for this product");
+    CHECK (! fetchLatest ("https://store.test", "x", [] (const juce::String&, license::InFlight*) { return license::Response { 0, {} }; }, nullptr).valid()
+           && ! fetchLatest ("https://store.test", "x", [] (const juce::String&, license::InFlight*) { return license::Response { 500, "{}" }; }, nullptr).valid(),
+           "offline or server errors fail silently");
+
+    struct MemoryStorage : Storage
+    {
+        juce::int64 last = 0; juce::String cache, dismissed;
+        juce::int64 lastCheckMs() override { return last; }
+        void setLastCheckMs (juce::int64 v) override { last = v; }
+        juce::String cachedJson() override { return cache; }
+        void setCachedJson (const juce::String& v) override { cache = v; }
+        juce::String dismissedVersion() override { return dismissed; }
+        void setDismissedVersion (const juce::String& v) override { dismissed = v; }
+    };
+    {
+        MemoryStorage mem;
+        juce::WaitableEvent fetched;
+        calls = 0;
+        Fetch counting = [&] (const juce::String& url, license::InFlight* r) { auto out = fake (url, r); fetched.signal(); return out; };
+        {
+            Checker c ("prod_Ve87yi93nh2Rth", "1.3.0", mem, counting, "https://store.test");
+            c.start ([] (const Info&) {}, t0);
+            CHECK (fetched.wait (3000) && calls == 1 && mem.last == t0, "first open: checks in the background and records when");
+        }
+        {
+            mem.cache = info.toJson();
+            Checker c ("prod_Ve87yi93nh2Rth", "1.3.0", mem, counting, "https://store.test");
+            juce::String shown;
+            c.start ([&] (const Info& i) { shown = i.latestVersion; }, t0 + hour);
+            CHECK (calls == 1 && shown == "1.4.0", "within a day: no request, the known update still shows");
+            c.dismiss ("1.4.0");
+            shown.clear();
+            Checker again ("prod_Ve87yi93nh2Rth", "1.3.0", mem, counting, "https://store.test");
+            again.start ([&] (const Info& i) { shown = i.latestVersion; }, t0 + 2 * hour);
+            CHECK (shown.isEmpty() && mem.dismissed == "1.4.0", "after dismissing, that version stays hidden");
+        }
+    }
+    {
+        // closing the editor while the server stalls returns at once
+        MemoryStorage mem;
+        juce::WaitableEvent started;
+        Fetch stalled = [&] (const juce::String&, license::InFlight* r)
+        {
+            started.signal();
+            for (int i = 0; i < 600; ++i)
+            {
+                { const std::lock_guard<std::mutex> g (r->mutex); if (r->cancelled) break; }
+                juce::Thread::sleep (10);
+            }
+            return license::Response {};
+        };
+        double secs = 0.0;
+        {
+            auto c = std::make_unique<Checker> ("prod_Ve87yi93nh2Rth", "1.3.0", mem, stalled, "https://store.test");
+            c->start ([] (const Info&) {}, t0);
+            started.wait (3000);
+            const auto t = juce::Time::getMillisecondCounterHiRes();
+            c.reset();
+            secs = (juce::Time::getMillisecondCounterHiRes() - t) * 0.001;
+        }
+        CHECK (secs < 1.0, "closing during a stalled check takes " + juce::String (secs, 2) + " s");
+    }
+}
+
 // Locked (not activated) plug-ins must pass the audio through untouched, time-aligned.
 static void testLockedProcessor()
 {
@@ -1493,6 +1597,7 @@ int main()
     testLicense();
     testTunePlugin();
     testFormantShifter();
+    testUpdateCheck();
     testLockedProcessor();   // last: it replaces the shared licence manager
     std::cout << (failures == 0 ? "\nALL TESTS PASSED\n" : "\n" + juce::String (failures) + " TEST(S) FAILED\n");
     return failures == 0 ? 0 : 1;

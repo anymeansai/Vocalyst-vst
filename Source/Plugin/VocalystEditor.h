@@ -11,6 +11,7 @@
 #include "UI/AnalyzePanel.h"
 #include "UI/SettingsPanel.h"
 #include "UI/ActivationPanel.h"
+#include "UI/UpdateBanner.h"
 
 namespace vocalyst
 {
@@ -28,6 +29,7 @@ public:
     void openSettings() { settings.open(); }
     void setMetersVisible (bool on) { footer.setMetersActive (on); mixView.setMetersVisible (on); }
     void applyTheme();   // re-read Settings: theme, scale, tooltips
+    void showUpdateNotice (const update::Info& i) { updateBanner.show (i); }
 
     static constexpr int baseWidth = 1160, baseHeight = 680;
 
@@ -53,6 +55,7 @@ private:
     ui::TuneView tuneView;
     ui::CommunityPanel community;
     ui::AnalyzePanel analyze;
+    ui::UpdateBanner updateBanner { license::PRODUCT_ID };
     ui::SettingsPanel settings;
     ui::ActivationPanel activation;
     juce::TooltipWindow tooltips { nullptr, 600 };

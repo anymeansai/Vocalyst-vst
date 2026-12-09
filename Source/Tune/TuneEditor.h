@@ -5,6 +5,7 @@
 #include "../Plugin/UI/TuneView.h"
 #include "../Plugin/UI/SettingsPanel.h"
 #include "../Plugin/UI/ActivationPanel.h"
+#include "../Plugin/UI/UpdateBanner.h"
 
 namespace vocalyst
 {
@@ -19,6 +20,7 @@ public:
     void resized() override;
     void applyTheme();                      // re-read Settings: theme, scale, tooltips
     void openSettings()                     { settings.open(); }
+    void showUpdateNotice (const update::Info& i) { updateBanner.show (i); }
 
     static constexpr int baseWidth = 1100, baseHeight = 640, headerH = 60, footerH = 68;
 
@@ -61,6 +63,7 @@ private:
     Header header;
     Footer footer;
     ui::TuneView tuneView;
+    ui::UpdateBanner updateBanner { license::PRODUCT_ID };   // ships in the Vocalyst installer, same version
     ui::SettingsPanel settings;
     ui::ActivationPanel activation;
     juce::TooltipWindow tooltips { nullptr, 600 };

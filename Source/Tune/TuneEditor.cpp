@@ -105,6 +105,7 @@ TuneEditor::TuneEditor (TuneProcessor& p)
     content.addAndMakeVisible (header);
     content.addAndMakeVisible (footer);
     content.addAndMakeVisible (tuneView);
+    content.addChildComponent (updateBanner);
     content.addChildComponent (settings);
     content.addChildComponent (activation);
     content.addChildComponent (tooltips);
@@ -171,6 +172,7 @@ void TuneEditor::resized()
     tuneView.setBounds (r);
     settings.setBounds (content.getLocalBounds());
     activation.setBounds (content.getLocalBounds());
+    updateBanner.setAnchor (baseWidth - 16, baseHeight - footerH - 12);
 }
 
 } // namespace vocalyst

@@ -21,6 +21,7 @@ VocalystEditor::VocalystEditor (VocalystProcessor& p)
     content.addAndMakeVisible (tuneView);
     content.addAndMakeVisible (community);
     content.addChildComponent (analyze);
+    content.addChildComponent (updateBanner);
     content.addChildComponent (settings);
     content.addChildComponent (activation);
     content.addChildComponent (tooltips);
@@ -115,6 +116,7 @@ void VocalystEditor::resized()
     analyze.setBounds (content.getLocalBounds());
     settings.setBounds (content.getLocalBounds());
     activation.setBounds (content.getLocalBounds());
+    updateBanner.setAnchor (baseWidth - 16, baseHeight - 72 - 12);   // bottom right, just above the footer
 }
 
 } // namespace vocalyst

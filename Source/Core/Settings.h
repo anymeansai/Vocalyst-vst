@@ -32,6 +32,14 @@ public:
     void setAutoKeyLinkDefault (bool v){ set ("autoKeyLink", v); }
     void setGainMatchDefault (bool v)  { set ("gainMatch", v); }
     void setLiveDefault (bool v)       { set ("live", v); }
+    // update check (no change message: nothing on screen depends on these)
+    juce::int64  updateLastCheckMs() const          { return props.getValue ("updateLastCheck", "0").getLargeIntValue(); }
+    juce::String updateCache() const                { return props.getValue ("updateCache"); }
+    juce::String updateDismissed() const            { return props.getValue ("updateDismissed"); }
+    void setUpdateLastCheckMs (juce::int64 v)       { setQuietly ("updateLastCheck", juce::String (v)); }
+    void setUpdateCache (const juce::String& v)     { setQuietly ("updateCache", v); }
+    void setUpdateDismissed (const juce::String& v) { setQuietly ("updateDismissed", v); }
+
     void resetToDefaults();
     bool reloadIfChanged();            // another plugin window saved the file: re-read it (returns true when it did)
 
@@ -45,6 +53,7 @@ private:
         save();
         sendChangeMessage();
     }
+    void setQuietly (const juce::String& key, const juce::String& value) { props.setValue (key, value); save(); }
     void save();
     juce::PropertiesFile props;
     juce::Time lastSeen;

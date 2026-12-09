@@ -129,6 +129,10 @@ Vocalyst needs a license key from the AnyMeans store. Enter it once in the activ
 that the plug-in works offline. Each key works on 2 computers (deactivate in Settings to move it).
 Details: [docs/LICENSING.md](docs/LICENSING.md).
 
+Once a day, shortly after the window opens, the plug-in asks the store for the latest version
+(`/api/version`) in the background. When a newer build is out, a small notice with a Download button
+appears in the bottom-right corner; dismissing it hides that version for good.
+
 ## License
 
 Proprietary, closed source. Copyright (c) 2026 Any Means Audio, all rights reserved. See [LICENSE](LICENSE).
